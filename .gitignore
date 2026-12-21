@@ -1,0 +1,14 @@
+*
+!.gitignore
+!.dockerignore
+!.gitattributes
+!.env.example
+!Dockerfile
+!compose.yaml
+!relay.pl
+!gate.pl
+!nginx.conf
+!stream.ps1
+!Start.cmd
+!Stop.cmd
+!README.md
