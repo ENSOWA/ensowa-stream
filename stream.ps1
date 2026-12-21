@@ -14,8 +14,9 @@ Set-Location -LiteralPath $PSScriptRoot
 $env:COMPOSE_DISABLE_ENV_FILE = '1'
 $env:RELAY_ACTION = 'check'
 $engine = @('--host','npipe:////./pipe/dockerDesktopLinuxEngine')
+$configFile = if (Test-Path -LiteralPath ./compose.local.yaml) { "compose.local.yaml" } else { "compose.yaml" }
 $project = $engine + @('compose','--progress','quiet','-p','ensowa-stream',
-    '-f','compose.yaml','--profile','manual')
+    '-f',$configFile,'--profile','manual')
 
 function Invoke-LocalDocker {
     # Windows PowerShell can report Compose progress as an error.
@@ -73,7 +74,7 @@ switch ($Action) {
     default {
         if ($Value -notmatch '^(youtube|telegram|twitch)$') { throw 'Choose youtube, telegram or twitch.' }
         if (Get-ReleaseRelay) { throw 'Stop the release relay before changing routing.' }
-        $path = Join-Path $PSScriptRoot 'compose.yaml'
+        $path = Join-Path $PSScriptRoot $configFile
         $file = [IO.File]::ReadAllText($path)
         $flag = $Value.ToUpperInvariant() + '_ENABLED'
         $pattern = '(?m)^      ' + $flag + ': "[01]"$'

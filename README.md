@@ -16,26 +16,28 @@ The guard admits one publisher named `master`. Each enabled output copies the sa
 Use Docker Desktop in Linux container mode with Compose v2, PowerShell 5.1 or later and permission to run the reviewed scripts. The CLI targets the local Docker Desktop Linux pipe. Use a trusted local `local/streaming-poc:s07` image or follow the build section. Run from the feature checkout in PowerShell.
 
 ```powershell
-Set-Location D:\Streaming-PoC\ensowa-stream
+Set-Location D:\DOJO\ensowa-stream
 .\offline.ps1
 ```
 
 Run the offline suite **before customization** with S07 present. It checks titles, Compose defaults, public Perl syntax, synthetic input, generated routing and duplicate rejection. The fixture uses a dummy PEM and no host mounts, network or published ports. It cannot validate a real certificate or provider.
 
-1. Prepare the two external files and public settings below. The Telegram placeholder deliberately blocks startup.
+1. Copy compose.yaml to compose.local.yaml once. Never overwrite existing settings. The CLI selects the local file automatically. Prepare the two ignored files and edit the local YAML only. The Telegram placeholder deliberately blocks startup.
 2. Run `.\stream.ps1 check`. Confirm the provider events and privacy settings. Complete any S08 cutover before starting.
 3. Double-click **Start.cmd** or run `.\stream.ps1 start`, then `.\stream.ps1 status`.
 4. In a separate OBS profile select **Custom**, server `rtmp://127.0.0.1:19350/live`, stream key `master`, authentication off. Use H.264 video and AAC audio. Keep provider keys out of OBS.
 5. Start OBS streaming with a synthetic scene and tone. Check audio and video in each intended preview. Stop OBS immediately if visibility or routing is wrong. End provider events separately.
 
-## External inputs and migration
+## Local inputs and migration
 
-Keep inputs outside Git, synced folders, editor history and backups. Restrict access to the operator and required Docker processes. Keep files unchanged while running. Docker administrators and trusted container code can access mounts.
+Keep one checkout in D:\DOJO\ensowa-stream. Use Git branches for versions and renames. Keep .local and compose.local.yaml out of Git. Do not run git clean -x or switch branches while the relay runs. Stop the relay before changing code.
+
+Keep inputs out of Git, synced folders, editor history and backups. Restrict access to the operator and required Docker processes. Keep files unchanged while running. Docker administrators and trusted container code can access mounts.
 
 | File relative to checkout | Purpose |
 | --- | --- |
-| `../ensowa-stream-private/.env` | Human-managed key file mounted read-only at `/run/keys` |
-| `../ensowa-stream-trust/cacert.pem` | Reviewed public Mozilla CA bundle mounted read-only |
+| `./.local/private/.env` | Human-managed key file mounted read-only at `/run/keys` |
+| `./.local/trust/cacert.pem` | Reviewed public Mozilla CA bundle mounted read-only |
 
 Use a private editor to create the external file from [the empty example](.env.example). Never overwrite an existing file. For S08 migration, manually transfer only the value following `rtmp_playpath=` from each matching preset into the corresponding field below. Keep the original S08 files intact.
 
@@ -49,7 +51,7 @@ Use one assignment per line. Enabled fields require a nonempty value. Leave disa
 
 This file is data. Never source it, paste keys into commands or pass it to Compose as an env file. The worker creates an unlinked tmpfs preset and passes its descriptor path to FFmpeg. Only public flags, URLs and the CA pin belong in Compose. Keep account-specific edits local. Review diffs before staging.
 
-### Public settings in compose.yaml
+### Local settings in compose.local.yaml
 
 | Destination | Default | Keyless server |
 | --- | --- | --- |
@@ -64,7 +66,7 @@ Use the official S08 keyless server where applicable. Keep the trailing slash. O
 Obtain the unchanged [curl Mozilla bundle](https://curl.se/docs/caextract.html) and independently verify its published SHA-256 on a trusted device. Check the local public file from the checkout.
 
 ```powershell
-(Get-FileHash ..\ensowa-stream-trust\cacert.pem -Algorithm SHA256).Hash.ToLowerInvariant()
+(Get-FileHash .\.local\trust\cacert.pem -Algorithm SHA256).Hash.ToLowerInvariant()
 ```
 
 Require an exact match with the independently approved digest and `CA_SHA256` in Compose. For updates, review the new release and update the public pin while stopped. Never trust a value derived only from the local file. The relay checks the digest and PEM structure. FFmpeg verifies TLS and hostname at connection time. Never disable verification.
@@ -77,7 +79,7 @@ The default image is S07. The read-only release scripts and nginx configuration 
 docker --host npipe:////./pipe/dockerDesktopLinuxEngine build --no-cache -t local/ensowa-stream:r02 .
 ```
 
-Set `image: local/ensowa-stream:r02` in Compose and run check. The build uses Debian repositories and needs network access. Review package versions before release. The offline suite targets S07 even if the service image changes.
+Set `image: local/ensowa-stream:r02` in compose.local.yaml and run check. The build uses Debian repositories and needs network access. Review package versions before release. The offline suite targets S07 even if the service image changes.
 
 ## Operate
 
@@ -95,7 +97,7 @@ Set `image: local/ensowa-stream:r02` in Compose and run check. The build uses De
 .\stream.ps1 enable telegram
 ```
 
-Check mounts real inputs in a temporary container without publishing ports. Start checks first and verifies the Docker mapping and admission listener. Status checks readiness only. Stop removes the release project containers and project network. **Stop.cmd** does the same. For normal pauses, stop OBS only. For changes, stop the relay, edit, check and start again. Enable and disable rewrite the corresponding flag in the tracked Compose file.
+Check mounts real inputs in a temporary container without publishing ports. Start checks first and verifies the Docker mapping and admission listener. Status checks readiness only. Stop removes the release project containers and project network. **Stop.cmd** does the same. For normal pauses, stop OBS only. For changes, stop the relay, edit, check and start again. Enable and disable rewrite the corresponding flag in the selected Compose file.
 
 ### Cutover and rollback
 
