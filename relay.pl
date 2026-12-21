@@ -131,7 +131,15 @@ if ($mode eq 'worker') {
     }
     close $fh;
     kill 'TERM', $child if $stopping;
-    waitpid($child, 0);
+    # Poll so deferred Perl signals can interrupt a blocked RTMP reader.
+    my $ticks = 0;
+    while (1) {
+        my $result = waitpid($child, POSIX::WNOHANG());
+        last if $result == $child;
+        if ($result < 0) { next if $!{EINTR}; invalid() }
+        if ($stopping && ++$ticks == 20) { kill 'KILL', $child }
+        select undef, undef, undef, 0.1;
+    }
     my $failed = !$stopping && $? != 0;
     event($dest, $failed ? 'failed' : 'stopped', time - $started);
     exit($failed ? 1 : 0);

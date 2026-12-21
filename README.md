@@ -20,7 +20,7 @@ Set-Location D:\DOJO\ensowa-stream
 .\offline.ps1
 ```
 
-Run the offline suite **before customization** with S07 present. It checks titles, Compose defaults, public Perl syntax, synthetic input, generated routing and duplicate rejection. The fixture uses a dummy PEM and no host mounts, network or published ports. It cannot validate a real certificate or provider.
+Run the offline suite **before customization** with S07 present. It checks titles, Compose defaults, public Perl syntax, synthetic input, generated routing and duplicate rejection. The fixture uses a dummy PEM and no host mounts, network or published ports. It also starts a synthetic publisher and three FFmpeg readers with local discard outputs. It checks that all readers exit after the publisher stops. It cannot validate a real certificate or provider.
 
 1. Copy compose.yaml to compose.local.yaml once. Never overwrite existing settings. The CLI selects the local file automatically. Prepare the two ignored files and edit the local YAML only. The Telegram placeholder deliberately blocks startup.
 2. Run `.\stream.ps1 check`. Confirm the provider events and privacy settings. Complete any S08 cutover before starting.
