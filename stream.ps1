@@ -6,9 +6,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if ($Action -eq 'title') {
-    if (!$Value.Trim() -or $Value -match '[\x00-\x1F]') { throw 'Supply a single line.' }
+    if ($args.Count -or [string]::IsNullOrWhiteSpace($Value) -or $Value -match '[\p{Cc}\p{Zl}\p{Zp}]') { throw 'Supply a single line.' }
     "ENSOWA Streaming - $($Value.Trim())"
-    exit 0
+    return
 }
 Set-Location -LiteralPath $PSScriptRoot
 $env:COMPOSE_DISABLE_ENV_FILE = '1'
