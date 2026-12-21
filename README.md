@@ -51,7 +51,18 @@ Use one assignment per line. Enabled fields require a nonempty value. Leave disa
 
 This file is data. Never source it, paste keys into commands or pass it to Compose as an env file. The worker creates an unlinked tmpfs preset and passes its descriptor path to FFmpeg. Only public flags, URLs and the CA pin belong in Compose. Keep account-specific edits local. Review diffs before staging.
 
+### First setup
+
+1. In the project folder, create the folders .local/private and .local/trust. Copy .env.example to .local/private/.env only if the destination does not exist. Keep the example empty.
+2. Enter the YouTube Studio stream key, Telegram event key and Twitch Creator Dashboard primary stream key in the matching fields of the private file. Leave unused fields empty. Save as UTF-8 without BOM. Close the editor before screen capture.
+3. Copy compose.yaml to compose.local.yaml once. Keep an existing local file. In the local copy replace the entire TELEGRAM_URL value with the keyless server from Telegram. Keep the quotes and trailing slash.
+4. Verify the CA bundle below. To add Twitch, run .\stream.ps1 enable twitch while the release is stopped. Check the audience before starting OBS. Twitch can publish immediately.
+
 ### Local settings in compose.local.yaml
+
+The template supports YOUTUBE_URL, TELEGRAM_URL, TWITCH_URL and matching *_ENABLED environment variables (0 or 1). Compose uses the default after :- when the variable is unset or empty. An explicit local value replaces that placeholder. The CLI writes a literal flag only in the ignored local copy. Keep stream keys in the mounted file. Never export them or use Compose interpolation for secrets. The loopback binding and trusted certificate digest stay fixed.
+
+Before a push, run git status --short and git diff --cached --name-only. Verify that git check-ignore .env .local/private/.env compose.local.yaml lists all three paths. Never force-add local files. If a key is published, stop streaming and revoke or rotate it at the provider immediately.
 
 | Destination | Default | Keyless server |
 | --- | --- | --- |
@@ -97,7 +108,7 @@ Set `image: local/ensowa-stream:r02` in compose.local.yaml and run check. The bu
 .\stream.ps1 enable telegram
 ```
 
-Check mounts real inputs in a temporary container without publishing ports. Start checks first and verifies the Docker mapping and admission listener. Status checks readiness only. Stop removes the release project containers and project network. **Stop.cmd** does the same. For normal pauses, stop OBS only. For changes, stop the relay, edit, check and start again. Enable and disable rewrite the corresponding flag in the selected Compose file.
+Check mounts real inputs in a temporary container without publishing ports. Start checks first and verifies the Docker mapping and admission listener. Status checks readiness only. Stop removes the release project containers and project network. **Stop.cmd** does the same. For normal pauses, stop OBS only. For changes, stop the relay, edit, check and start again. Enable and disable rewrite the corresponding flag in the ignored local Compose file.
 
 ### Cutover and rollback
 

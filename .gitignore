@@ -2,7 +2,10 @@
 !.gitignore
 !.dockerignore
 !.gitattributes
-!.env.example
+# Keep all real environment files private. Allow only the empty root template.
+.env
+.env.*
+!/.env.example
 !Dockerfile
 !compose.yaml
 !relay.pl

@@ -74,10 +74,12 @@ switch ($Action) {
     default {
         if ($Value -notmatch '^(youtube|telegram|twitch)$') { throw 'Choose youtube, telegram or twitch.' }
         if (Get-ReleaseRelay) { throw 'Stop the release relay before changing routing.' }
+        if ($configFile -ne 'compose.local.yaml') { throw 'Copy compose.yaml to compose.local.yaml before editing routes.' }
         $path = Join-Path $PSScriptRoot $configFile
         $file = [IO.File]::ReadAllText($path)
         $flag = $Value.ToUpperInvariant() + '_ENABLED'
-        $pattern = '(?m)^      ' + $flag + ': "[01]"$'
+        if (Test-Path "Env:$flag") { throw 'Clear the routing environment override before using the CLI.' }
+        $pattern = '(?m)^      ' + $flag + ': "(?:[01]|\$\{' + $flag + ':-[01]\})"(?=\r?$)'
         if ([regex]::Matches($file,$pattern).Count -ne 1) { throw 'Unexpected routing configuration.' }
         $bit = [int]($Action -eq 'enable')
         $line = '      ' + $flag + ': "' + $bit + '"'

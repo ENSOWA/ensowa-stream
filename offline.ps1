@@ -1,6 +1,7 @@
 # No host mounts, service ports, pulls or external connections.
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
+if ((Get-Content .env.example -Raw).Replace("`r","").TrimEnd("`n") -cne "YOUTUBE_KEY=`nTELEGRAM_KEY=`nTWITCH_KEY=") { throw 'Key template must contain empty fields only.' }
 $sample = 'Playing Path of Exile new ignite flicker build!'
 if ((& .\stream.ps1 title $sample) -cne "ENSOWA Streaming - $sample") { throw 'Title mismatch' }
 $literal = 'A & B | $(throw) %PATH% !'
@@ -14,7 +15,7 @@ $env:RELAY_ACTION = 'check'
 cmd.exe /d /c 'docker --config NUL --host npipe:////./pipe/dockerDesktopLinuxEngine compose -p ensowa-stream -f compose.yaml --profile manual config -q >NUL 2>&1'
 if ($LASTEXITCODE) { throw 'Compose validation failed' }
 $yaml = Get-Content compose.yaml -Raw
-foreach ($expected in @('127.0.0.1:19350:1935','YOUTUBE_ENABLED: "1"','TELEGRAM_ENABLED: "1"','TWITCH_ENABLED: "0"','logging: {driver: none}')) {
+foreach ($expected in @('127.0.0.1:19350:1935','YOUTUBE_ENABLED: "${YOUTUBE_ENABLED:-1}"','TELEGRAM_ENABLED: "${TELEGRAM_ENABLED:-1}"','TWITCH_ENABLED: "${TWITCH_ENABLED:-0}"','logging: {driver: none}')) {
     if (!$yaml.Contains($expected)) { throw 'Unexpected release defaults. Run from a clean checkout.' }
 }
 'Title and Compose defaults passed'

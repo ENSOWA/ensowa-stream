@@ -19,12 +19,12 @@ services:
     entrypoint: ["/usr/bin/perl", "/relay.pl"]
     command: ["${RELAY_ACTION:-check}"]
     environment:
-      YOUTUBE_ENABLED: "1"
-      TELEGRAM_ENABLED: "1"
-      TWITCH_ENABLED: "0"
-      YOUTUBE_URL: "rtmps://a.rtmps.youtube.com/live2/"
-      TELEGRAM_URL: "rtmps://replace.invalid/s/"
-      TWITCH_URL: "rtmps://ingest.global-contribute.live-video.net/app/"
+      YOUTUBE_ENABLED: "${YOUTUBE_ENABLED:-1}"
+      TELEGRAM_ENABLED: "${TELEGRAM_ENABLED:-1}"
+      TWITCH_ENABLED: "${TWITCH_ENABLED:-0}"
+      YOUTUBE_URL: "${YOUTUBE_URL:-rtmps://a.rtmps.youtube.com/live2/}"
+      TELEGRAM_URL: "${TELEGRAM_URL:-rtmps://replace.invalid/s/}"
+      TWITCH_URL: "${TWITCH_URL:-rtmps://ingest.global-contribute.live-video.net/app/}"
       CA_SHA256: "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
     volumes:
       - type: bind
