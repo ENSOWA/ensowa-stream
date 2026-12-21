@@ -1,0 +1,54 @@
+name: ensowa-stream
+services:
+  relay:
+    profiles: [manual]
+    image: local/streaming-poc:s07
+    pull_policy: never
+    restart: "no"
+    user: "33:33"
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: none}
+    ulimits: {core: 0}
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+      - /var/log/nginx:size=1m,uid=33,gid=33,mode=0700
+    ports: ["127.0.0.1:19350:1935"]
+    entrypoint: ["/usr/bin/perl", "/relay.pl"]
+    command: ["${RELAY_ACTION:-check}"]
+    environment:
+      YOUTUBE_ENABLED: "1"
+      TELEGRAM_ENABLED: "1"
+      TWITCH_ENABLED: "0"
+      YOUTUBE_URL: "rtmps://a.rtmps.youtube.com/live2/"
+      TELEGRAM_URL: "rtmps://replace.invalid/s/"
+      TWITCH_URL: "rtmps://ingest.global-contribute.live-video.net/app/"
+      CA_SHA256: "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
+    volumes:
+      - type: bind
+        source: ./relay.pl
+        target: /relay.pl
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./gate.pl
+        target: /gate.pl
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./nginx.conf
+        target: /nginx.conf
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../ensowa-stream-private/.env
+        target: /run/keys
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ../ensowa-stream-trust/cacert.pem
+        target: /run/ca.pem
+        read_only: true
+        bind: {create_host_path: false}
