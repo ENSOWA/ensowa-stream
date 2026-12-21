@@ -1,28 +1,6 @@
 use IO::Socket::INET;
 use Fcntl qw(:DEFAULT);
 use strict;
-my $n = read(STDIN, my $data, 1025);
-defined($n) && $n && eof(STDIN) && $n <= 1024 or exit 43;
-$data =~ s/\r?\n\z//;
-$data =~ s/\Artmp_playpath=// or exit 65;
-$data =~ s/\A([\x22\x27])(.*)\1\z/$2/;
-$data =~ /\A[\x21-\x7e]+\z/ && $data !~ /[\x22\x27]/ or exit 67;
-print STDOUT "rtmp_playpath=", $data, "\n" or exit 43;
-close STDOUT or exit 43;
-        ' < "$preset" >&4 || exit "$?"
-        exec 4>&-
-        preset=/proc/self/fd/3
-        test -s "$preset" || exit 43
-    else
-        awk 'NR != 1 || !/^rtmp_playpath=[A-Za-z0-9_-]+$/ {exit 1}' "$preset" || exit 41
-    fi
-    awk 'NR != 1 || !/^rtmps:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(:443)?\/[A-Za-z0-9_-]+\/$/ {exit 1}' "$file.url" || exit "$url_error"
-}
-case "$1" in
-    gate)
-        # One serial callback listener. Keep the lease across listener respawns.
-        exec /usr/bin/perl -MIO::Socket::INET -MFcntl=:DEFAULT -e '
-use strict;
 my $lease = "/tmp/stream.owner";
 my $server = IO::Socket::INET->new(
     LocalAddr => "127.0.0.1", LocalPort => 8080,
