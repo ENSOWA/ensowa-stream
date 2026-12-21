@@ -12,3 +12,6 @@
 !Start.cmd
 !Stop.cmd
 !README.md
+!offline.ps1
+!.github/
+!.github/PULL_REQUEST_TEMPLATE.md
