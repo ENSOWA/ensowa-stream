@@ -1,3 +1,4 @@
+param([ValidateSet('local/streaming-poc:s07','local/ensowa-stream:1.0.0')][string]$Image='local/streaming-poc:s07')
 # No host mounts, service ports, pulls or external connections.
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
@@ -44,6 +45,8 @@ perl -c /tmp/relay.pl
 sed -i 's|/relay\.pl|/tmp/relay.pl|g' /tmp/nginx.conf
 perl /tmp/relay.pl start &
 sleep 1
+for cycle in 1 2; do
+echo "Broadcast $cycle"
 ffmpeg -loglevel error -nostdin -re -f lavfi -i testsrc2=size=160x90:rate=15 -f lavfi -i sine -t 6 -c:v libx264 -preset ultrafast -g 15 -c:a aac -f flv rtmp://127.0.0.1:1935/live/master &
 publisher=$!
 sleep 4
@@ -57,8 +60,12 @@ perl /tmp/relay.pl logs
 echo "Remaining FFmpeg: $(count_ffmpeg)"
 test "$(count_ffmpeg)" = 0
 test ! -e /tmp/stream.owner
-test "$(grep -c ' worker ' /tmp/stream.events)" = 3
-grep -q ' relay ended ' /tmp/stream.events
+for target in youtube telegram twitch; do
+    test "$(grep -c " $target worker " /tmp/stream.events)" = "$cycle"
+    test "$(grep -c " $target stopped " /tmp/stream.events)" = "$cycle"
+done
+test "$(grep -c ' relay ended ' /tmp/stream.events)" = "$cycle"
+done
 export TWITCH_ENABLED=0
 perl /tmp/relay.pl check
 test "$(grep -c exec_push /tmp/relay.conf)" = 2
@@ -70,5 +77,5 @@ echo FIXTURES_OK
 exit 0
 '@
 $script = ($script + $fixtures).Replace([string][char]13,'') + [char]10
-$script | cmd.exe /d /c 'docker --config NUL --host npipe:////./pipe/dockerDesktopLinuxEngine run --rm -i --pull never --network none --read-only --user 33:33 --cap-drop ALL --security-opt no-new-privileges --log-driver none --ulimit core=0 --tmpfs /tmp:mode=1777 --tmpfs /run:mode=1777 --tmpfs /var/log/nginx:uid=33,gid=33,mode=0700 --entrypoint /bin/sh local/streaming-poc:s07 -s'
+$script | cmd.exe /d /c "docker --config NUL --host npipe:////./pipe/dockerDesktopLinuxEngine run --rm -i --pull never --network none --read-only --user 33:33 --cap-drop ALL --security-opt no-new-privileges --log-driver none --ulimit core=0 --tmpfs /tmp:mode=1777 --tmpfs /run:mode=1777 --tmpfs /var/log/nginx:uid=33,gid=33,mode=0700 --entrypoint /bin/sh $Image -s"
 if ($LASTEXITCODE) { throw 'Offline fixtures failed' }

@@ -11,16 +11,24 @@ OBS  H.264 + AAC  ->  127.0.0.1:19350/live  ->  nginx-rtmp + publisher guard
 
 The guard admits one publisher named `master`. Each enabled output copies the same video and audio without transcoding. Nginx retries an exited worker independently after five seconds while publishing continues. A stalled connection can take longer to fail. The container runs as 33:33 with a read-only root, dropped capabilities and no automatic restart. Local clients can use the public stream name. Use a trusted workstation and an exclusive Docker project network.
 
+## Daily operation
+
+1. Start Docker Desktop. Double-click **Start.cmd** once. Check readiness with `.\stream.ps1 status`.
+2. Prepare the events and check the audience on every enabled platform. Use a game scene that cannot show credentials. Set titles in each dashboard.
+3. Click **Start Streaming** in OBS. Check viewer playback and audio sync on each platform.
+4. Click **Stop Streaming** in OBS. End the provider events. Run `.\stream.ps1 logs`. Look for **relay ended** and **stopped** for each enabled destination. The relay stays ready for another broadcast.
+5. Use **Stop.cmd** only to shut down the service. If workers remain, stop the service before another broadcast.
+
 ## Quick start on Windows
 
-Use Docker Desktop in Linux container mode with Compose v2, PowerShell 5.1 or later and permission to run the reviewed scripts. The CLI targets the local Docker Desktop Linux pipe. Use a trusted local `local/streaming-poc:s07` image or follow the build section. Run from the feature checkout in PowerShell.
+Use Docker Desktop in Linux container mode with Compose v2, PowerShell 5.1 or later and permission to run the reviewed scripts. The CLI targets the local Docker Desktop Linux pipe. Use a trusted local `local/streaming-poc:s07` image or follow the build section. Run PowerShell from the project folder. On a new PC, follow **Build or reuse** first.
 
 ```powershell
 Set-Location D:\DOJO\ensowa-stream
 .\offline.ps1
 ```
 
-Run the offline suite **before customization** with S07 present. It checks titles, Compose defaults, public Perl syntax, synthetic input, generated routing and duplicate rejection. The fixture uses a dummy PEM and no host mounts, network or published ports. It also starts a synthetic publisher and three FFmpeg readers with local discard outputs. It checks that all readers exit after the publisher stops. It cannot validate a real certificate or provider.
+Run the offline suite **before customization** with S07 present. It checks titles, Compose defaults, public Perl syntax, synthetic input, generated routing and duplicate rejection. The fixture uses a dummy PEM and no host mounts, network or published ports. It also starts a synthetic publisher and three FFmpeg readers with local discard outputs. It runs two broadcasts on the same relay and checks the lease, each worker stop event and the process count after each stop. It cannot validate a real certificate or provider.
 
 1. Copy compose.yaml to compose.local.yaml once. Never overwrite existing settings. The CLI selects the local file automatically. Prepare the two ignored files and edit the local YAML only. The Telegram placeholder deliberately blocks startup.
 2. Run `.\stream.ps1 check`. Confirm the provider events and privacy settings. Complete any S08 cutover before starting.
@@ -87,10 +95,10 @@ Require an exact match with the independently approved digest and `CA_SHA256` in
 The default image is S07. The read-only release scripts and nginx configuration replace its entrypoint behavior for this project. Start never pulls or builds. To build separately on an approved connected machine, use a fresh tag and keep S07 intact.
 
 ```powershell
-docker --host npipe:////./pipe/dockerDesktopLinuxEngine build --no-cache -t local/ensowa-stream:r02 .
+docker --host npipe:////./pipe/dockerDesktopLinuxEngine build --no-cache -t local/ensowa-stream:1.0.0 .
 ```
 
-Set `image: local/ensowa-stream:r02` in compose.local.yaml and run check. The build uses Debian repositories and needs network access. Review package versions before release. The offline suite targets S07 even if the service image changes.
+Set `image: local/ensowa-stream:1.0.0` in compose.local.yaml and run check. The build uses Debian repositories and needs network access. Review package versions before release. For a fresh build run `.\offline.ps1 -Image local/ensowa-stream:1.0.0`. Builds use the Debian packages available at build time. Retain the tested image for rollback.
 
 ## Operate
 
