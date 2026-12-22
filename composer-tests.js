@@ -18,11 +18,23 @@
   $('description').value = 'Keep edits';
   $('description').oninput();
   const frame = $('monitor');
-  // Simulate a later status message from the same frame. Its initial game hint
-  // has already exercised real file loading and postMessage in Chrome.
-  detect({source:frame.contentWindow,data:{preset:'poe2',stamp:Date.now(),height:220}});
-  detect({source:frame.contentWindow,data:{preset:'private.exe',stamp:Date.now()}});
-  check(!detected && $('description').value === 'Keep edits', 'safe refresh');
+  const body = $('outputs'), cell = body.rows[0].cells[2];
+  const y = $('topic').getBoundingClientRect().top;
+  const send = (rate, preset) => detect({source:$('monitor').contentWindow,data:{
+    stamp:Date.now(),clock:'12:00:05',label:'LIVE',duration:'00:00:35',preset,
+    rows:[['youtube','sending',rate,'6.20','0']]}});
+  refreshStatus();
+  check(frame !== $('monitor') && getComputedStyle($('monitor')).visibility==='hidden','offscreen refresh');
+  send('7.25','poe2');
+  check(cell === body.rows[0].cells[2] && cell.textContent==='7.25','in-place update');
+  const node = cell.firstChild;
+  send('7.25','private.exe');
+  check(node === cell.firstChild && y === $('topic').getBoundingClientRect().top,'no redraw or shift');
+  check(!detected && $('description').value === 'Keep edits','safe refresh');
+  checkAge(Date.now()+11000);
+  check($('relay').classList.contains('stale'),'stale');
+  send('6.30','poe2');
+  check(!$('relay').classList.contains('stale') && cell.textContent==='6.30','recovery');
   let copied = '';
   Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{copied=text;}}});
   await $('both').onclick();

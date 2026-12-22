@@ -6,7 +6,21 @@
 <title>ENSOWA Stream Composer</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#12161e;color:#edf2fa;font:13px/1.45 'Segoe UI',sans-serif}
-iframe{display:block;width:100%;height:230px;border:0}main{padding:12px;border-top:1px solid #303a48}
+iframe{position:absolute;width:1px;height:1px;visibility:hidden;pointer-events:none;border:0}
+#relay{padding:12px;font-variant-numeric:tabular-nums;min-height:207px}
+#relay strong{color:#89baff;letter-spacing:2px;font-size:11px}
+#session{font-size:15px;margin:9px 0;font-weight:600}
+table{border-collapse:collapse;width:100%;table-layout:fixed;text-align:right}
+th,td{padding:6px 1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-bottom:1px solid #303a48}
+th{font-size:11px;color:#a8bbd4;font-weight:500}
+:is(td,th):nth-child(-n+2){width:25%;text-align:left}
+td:first-child{text-transform:capitalize}
+td:nth-child(2){color:#ffc776}.sending td:nth-child(2){color:#75e2c4}.idle td:nth-child(2){color:#a8bbd4}
+.stalled td:nth-child(2),.stale #session{color:#ff9696}
+.stale table{visibility:hidden}
+#relay small{display:block;margin-top:6px}
+@media(max-width:320px){#relay{font-size:12px;padding:7px}tr>:nth-child(4){display:none}}
+main{padding:12px;border-top:1px solid #303a48}
 h1{font-size:16px;letter-spacing:-.3px;margin:0}header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 small,output,summary{color:#a8bbd4}header small{color:#6de8c4;font-size:10px;letter-spacing:1px}
 label,.row,summary{margin-top:10px}label{display:block;font-weight:500}.row label{margin:0}
@@ -18,7 +32,14 @@ button:hover{background:#28374c}.copy{background:#75e2c4;color:#11232a;border:0}
 .warn{color:#ffc776}details{border-bottom:1px solid #303a48;padding-bottom:10px}#info{min-height:20px;margin:6px 0;color:#a7caff}
 #hint{width:100%;white-space:normal}.row input{margin:0}#template{font-family:Consolas,monospace}
 </style>
-<iframe id="monitor" title="Relay status" src="ensowa-status.html" sandbox="allow-scripts"></iframe>
+<section id="relay" class="stale">
+<header><strong>ENSOWA</strong><small id="clock">LOCAL RELAY</small></header>
+<div id="session">Waiting for Dashboard.cmd</div>
+<table><thead><tr><th>Output</th><th>State</th><th>Mbps</th><th>Avg</th><th>Retries</th></tr></thead>
+<tbody id="outputs"></tbody></table>
+<small>Local output only &middot; Check platform playback</small>
+</section>
+<iframe id="monitor" aria-hidden="true" tabindex="-1" title="Telemetry input" sandbox="allow-scripts"></iframe>
 <main>
 <header><h1>Stream Composer</h1><small>LOCAL ONLY</small></header>
 <label>Template<select id="preset"></select></label>
@@ -64,7 +85,7 @@ function compose(name, pattern, game, topic) {
   const fields = {brand, game:subject, topic, hashtags, links:list(profile.links).join('\n')};
   const title = brand + (subject ? ' - ' + subject : '') + (topic ? (subject ? ' | ' : ' - ') + topic : '');
   const description = pattern.replace(/\{\{(game|topic|brand|links|hashtags)\}\}/g, (_, key) => fields[key])
-    .replace(/\r/g,'').replace(/\n{3,}/g,'\n\n').trim();
+    .replace(/\r/g,'').replace(/^[ \t]*[🛠️💬]+\s*$/gmu,'').replace(/\n{3,}/g,'\n\n').trim();
   return {title,description};
 }
 
@@ -135,10 +156,24 @@ $('both').onclick = () => copy($('title').value+'\n\n'+$('description').value,'c
 // The status frame can suggest only a known preset. It cannot replace a draft.
 function detect(event) {
   if (event.source !== $('monitor').contentWindow || !event.data) return;
-  const {preset,stamp,height} = event.data;
-  if (Number.isFinite(height)) $('monitor').style.height = Math.min(450,Math.max(150,height))+'px';
-  if (!Number.isFinite(stamp) || Math.abs(Date.now()-stamp) >= 10000) return;
+  const {preset,stamp,clock,label,duration,rows} = event.data;
+  if (!Number.isFinite(stamp) || stamp < lastStamp || Math.abs(Date.now()-stamp)>=10000) return;
+  if (!Array.isArray(rows) || !rows.length || rows.length>7 ||
+      !rows.every(row=>Array.isArray(row) && row.length===5 &&
+        /^(youtube|telegram|twitch|custom[1-4])$/.test(row[0]) &&
+        /^(idle|waiting|starting|sending|stalled|stopping)$/.test(row[1]) &&
+        row.slice(2).every(n=>/^(-|\d+(\.\d+)?)$/.test(n)))) return;
   lastStamp = stamp;
+  setText($('clock'), 'RELAY · '+clock);
+  setText($('session'), label+'  '+duration);
+  const body = $('outputs');
+  rows.forEach((values,i)=>{
+    const tr = body.rows[i] || body.insertRow();
+    if (tr.className !== values[1]) tr.className = values[1];
+    values.forEach((value,j)=>setText(tr.cells[j] || tr.insertCell(), value));
+  });
+  while (body.rows.length>rows.length) body.deleteRow(-1);
+  $('relay').classList.remove('stale');
   detected = Object.hasOwn(gamePresets,preset) ? gamePresets[preset].name : '';
   if (detected && current === 'gaming' && !$('game').value && !$('topic').value && !locked.size) {
     $('game').value = detected;
@@ -149,6 +184,24 @@ function detect(event) {
 }
 $('hint').onclick = () => { $('game').value = detected; $('hint').hidden = true; update(); };
 window.addEventListener('message', detect);
-setInterval(() => { if (Math.abs(Date.now()-lastStamp)>=10000) $('hint').hidden=true; }, 2000);
+function setText(element, text) {
+  if (element.textContent !== text) element.textContent = text;
+}
+function checkAge(now) {
+  if (now-lastStamp < 10000) return;
+  $('hint').hidden = true;
+  $('relay').classList.add('stale');
+  setText($('session'), 'STALE · Check Dashboard.cmd');
+}
+setInterval(()=>checkAge(Date.now()),1000);
+// Reload only the invisible local transport. The visible table never navigates.
+function refreshStatus() {
+  const old = $('monitor');
+  const frame = old.cloneNode(false);
+  frame.src = 'ensowa-status.html?t=' + Date.now();
+  old.replaceWith(frame);
+}
+$('monitor').src = 'ensowa-status.html';
+setInterval(refreshStatus, 2500);
 select(current);
 </script></html>

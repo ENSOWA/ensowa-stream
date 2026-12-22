@@ -1,7 +1,8 @@
 🎮 {{game}}
 {{topic}}
 
-What would you try next? Share your build or strategy in chat.
+One change before the next run. What would you pick, and why?
+Drop your pick in chat. Tell me what you’d keep, too.
 
 {{links}}
 {{hashtags}}

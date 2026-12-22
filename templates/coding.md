@@ -1,7 +1,8 @@
-💻 Building live with {{brand}}
-{{topic}}
+🛠️ {{topic}}
 
-Follow the decisions, tradeoffs and fixes. What would you change?
+How would you build it?
+Bring a different approach or an edge case that might break this one.
 
+Live coding with {{brand}}
 {{links}}
 {{hashtags}}
