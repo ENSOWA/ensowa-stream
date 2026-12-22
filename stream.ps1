@@ -1,6 +1,6 @@
 param(
     [Parameter(Position=0,Mandatory=$true)]
-    [ValidateSet('check','start','stop','status','logs','dashboard','enable','disable','title')]
+    [ValidateSet('check','doctor','start','stop','status','logs','dashboard','enable','disable','title')]
     [string]$Action,
     [Parameter(Position=1)][string]$Value
 )
@@ -44,6 +44,18 @@ function Confirm-ReleaseInputs {
     'Input and configuration check passed.'
 }
 switch ($Action) {
+    'doctor' {
+        Invoke-LocalDocker @engine version --format '{{.Server.Version}}' | Out-Null
+        'Docker engine reachable.'
+        Invoke-LocalDocker @project config -q | Out-Null
+        'Compose syntax valid.'
+        if (Get-ReleaseRelay) {
+            Test-ReleaseRelay
+            & "$PSScriptRoot/stream.ps1" dashboard
+        } else {
+            'Relay stopped. Use check before start.'
+        }
+    }
     'check' { Confirm-ReleaseInputs }
     'start' {
         if (Get-ReleaseRelay) { Test-ReleaseRelay; break }
@@ -69,15 +81,16 @@ switch ($Action) {
     }
     'dashboard' {
         if ($Value -and $Value -ne 'watch') { throw 'Use dashboard or dashboard watch.' }
+        . "$PSScriptRoot/monitor.ps1"
         Test-ReleaseRelay
         do {
-            $rows = @(Invoke-LocalDocker @project exec -T relay /usr/bin/perl /relay.pl dashboard |
-                Where-Object { $_ -cmatch '^(youtube|telegram|twitch|custom[1-4]) +(waiting|idle|starting|sending|stalled|stopping) +(-|\d+\.\d{2})$' })
-            if (!$rows.Count) { throw 'No telemetry. Check the deployed relay version.' }
-            if ($Value) { Clear-Host }
-            "Local output  $(Get-Date -Format HH:mm:ss)  |  Confirm playback in each dashboard"
-            'Destination  State       Mbps'
-            $rows
+            $lines = @(Invoke-LocalDocker @project exec -T relay /usr/bin/perl /relay.pl dashboard)
+            $snapshot = ConvertTo-RelaySnapshot $lines
+            if ($Value) {
+                Clear-Host
+                Write-DockPage $snapshot
+            }
+            Show-RelaySnapshot $snapshot
             if ($Value) { Start-Sleep -Seconds 2 }
         } while ($Value)
     }

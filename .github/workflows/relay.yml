@@ -33,8 +33,10 @@ jobs:
           grep -Fq 'no-new-privileges:true' compose.yaml
           grep -Fq 'cap_drop: [ALL]' compose.yaml
           grep -Fq 'read_only: true' compose.yaml
+      - name: Simulate title updates
+        run: python3 -B -m unittest test_titles
       - name: Build release image
-        run: docker build -t local/ensowa-stream:1.1.0 .
+        run: docker build -t local/ensowa-stream:1.2.0 .
       - name: Offline synthetic regression suite
         shell: pwsh
-        run: ./offline.ps1 -Image local/ensowa-stream:1.1.0
+        run: ./offline.ps1 -Image local/ensowa-stream:1.2.0

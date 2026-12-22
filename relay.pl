@@ -20,6 +20,14 @@ my $events = '/tmp/stream.events';
 # Only internal enums and numeric counters reach the bounded event file.
 sub event {
     my ($name, $state, $seconds) = @_;
+    # The admission gate emits these transitions before acknowledging OBS.
+    if ($name eq 'relay' && $state eq 'accepted') {
+        unlink map { "/tmp/$_.progress" } @targets;
+        unlink '/tmp/session.end';
+        if (open my $start, '>', '/tmp/session.start') { print $start int(uptime()) }
+    } elsif ($name eq 'relay' && $state eq 'ended' && !-e '/tmp/stream.owner') {
+        if (open my $end, '>', '/tmp/session.end') { print $end int(uptime()) }
+    }
     sysopen(my $fh, $events, O_RDWR|O_CREAT, 0600) or return;
     flock($fh, LOCK_EX) or return;
     my @rows = <$fh>;
@@ -42,14 +50,24 @@ if ($mode eq 'logs') {
 # Read only local numeric progress, never the key file or process arguments.
 sub dashboard {
     my ($now, $publishing) = (time, -e '/tmp/stream.owner');
-    print "Destination  State       Mbps\n";
+    my $seconds = 0;
+    if (open my $start, '<', '/tmp/session.start') {
+        my $since = <$start> // 0;
+        my $until = int(uptime());
+        if (!$publishing && open my $end, '<', '/tmp/session.end') { $until = <$end> // $until }
+        $seconds = $until - $since if $until >= $since;
+    }
+    printf "Session %s %d\n", $publishing ? 'live' : 'idle', $seconds;
+    print "Destination  State       Mbps AvgMbps Retries\n";
     for my $name (@targets) {
         next unless ($ENV{uc($name).'_ENABLED'} // '') eq '1';
         my ($state,$rate) = ($publishing ? 'waiting' : 'idle', '-');
+        my ($avg,$tries) = ("-",0);
         if (open my $in, '<', "/tmp/$name.progress") {
             my $row = <$in> // '';
-            if ($row =~ /\A(\d+) (\d+) (\d+(?:\.\d+)?)\n\z/) {
+            if ($row =~ /\A(\d+) (\d+) (\d+(?:\.\d+)?) (\d+\.\d+) (\d+)\n\z/) {
                 my ($pid,$stamp,$mbps) = ($1,$2,$3);
+                ($avg,$tries) = (sprintf("%.2f",$4),$5);
                 if ($pid > 1 && kill(0,$pid)) {
                     if (!$publishing) { $state = 'stopping' }
                     elsif ($now - $stamp > 5) { $state = 'stalled' }
@@ -58,16 +76,17 @@ sub dashboard {
                 }
             }
         }
-        printf "%-12s %-10s %s\n", $name,$state,$rate;
+        printf "%-12s %-10s %s %s %d\n", $name,$state,$rate,$avg,$tries;
     }
 }
 if ($mode eq 'dashboard') { dashboard(); exit 0 }
 
+my $retries = 0;
 sub progress {
-    my ($stamp,$rate) = @_;
+    my ($stamp,$rate,$average) = @_;
     my $path = "/tmp/$dest.progress";
     open my $out, '>', "$path.$$" or return;
-    printf $out "%d %d %.4f\n", $$,$stamp,$rate;
+    printf $out "%d %d %.4f %.4f %d\n", $$,$stamp,$rate,$average,$retries;
     close $out and rename "$path.$$", $path;
 }
 
@@ -161,7 +180,12 @@ if ($mode eq 'worker') {
     pipe(my $reader, my $writer) or invalid();
     $reader->blocking(0);
     my ($last,$bytes,$pending) = (uptime(),0,'');
-    progress(time,0);
+    my $origin = $last;
+    if (open my $prev, '<', "/tmp/$dest.progress") {
+        my $row = <$prev> // '';
+        $retries = $1 + 1 if $row =~ / (\d+)\n\z/;
+    }
+    progress(time,0,0);
     my ($child, $stopping);
     $SIG{TERM} = sub { $stopping=1; kill 'TERM', $child if $child };
     event($dest, 'worker', 0);
@@ -203,7 +227,8 @@ if ($mode eq 'worker') {
                     my $now = uptime();
                     my $elapsed = $now - $last;
                     next if $elapsed < 0.8;
-                    progress(time, ($size - $bytes) * 8 / $elapsed / 1_000_000);
+                    progress(time, ($size - $bytes) * 8 / $elapsed / 1_000_000,
+                        $size * 8 / ($now - $origin) / 1_000_000);
                     ($last,$bytes) = ($now,$size);
                 }
                 $pending = '' if length($pending) > 8192;

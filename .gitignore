@@ -24,3 +24,9 @@
 !/LICENSE
 !.github/workflows/
 !.github/workflows/relay.yml
+!monitor.ps1
+!Dashboard.cmd
+!monitor-tests.ps1
+!titles.py
+!test_titles.py
+!titles.md

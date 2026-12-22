@@ -1,8 +1,9 @@
-param([ValidateSet('local/streaming-poc:s07','local/ensowa-stream:1.0.0','local/ensowa-stream:1.1.0')][string]$Image='local/streaming-poc:s07')
+param([ValidateSet('local/streaming-poc:s07','local/ensowa-stream:1.0.0','local/ensowa-stream:1.1.0','local/ensowa-stream:1.2.0')][string]$Image='local/streaming-poc:s07')
 # No host mounts, service ports, pulls or external connections.
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
 if ((Get-Content .env.example -Raw).Replace("`r","").TrimEnd("`n") -cne "YOUTUBE_KEY=`nTELEGRAM_KEY=`nTWITCH_KEY=`nCUSTOM1_KEY=`nCUSTOM2_KEY=`nCUSTOM3_KEY=`nCUSTOM4_KEY=") { throw 'Key template must contain empty fields only.' }
+& "$PSScriptRoot/monitor-tests.ps1"
 $sample = 'Playing Path of Exile new ignite flicker build!'
 if ((& .\stream.ps1 title $sample) -cne "ENSOWA Streaming - $sample") { throw 'Title mismatch' }
 $literal = 'A & B | $(throw) %PATH% !'
@@ -69,18 +70,25 @@ test "$(count_ffmpeg)" = 4
 perl /tmp/relay.pl dashboard
 test "$(perl /tmp/relay.pl dashboard | grep -Ec 'sending +[0-9]+\.[0-9]+')" = 3
 wait "$publisher"
-sleep 4
+sleep 2
+perl /tmp/relay.pl dashboard | grep -E '^Session idle [1-9][0-9]*$'
+test "$(perl /tmp/relay.pl dashboard | grep -Ec 'idle +- [0-9]+\.[0-9]+ 0$')" = 3
 perl /tmp/relay.pl logs
 echo "Remaining FFmpeg: $(count_ffmpeg)"
 test "$(count_ffmpeg)" = 0
 test ! -e /tmp/stream.owner
-test "$(perl /tmp/relay.pl dashboard | grep -c ' idle ')" = 3
+test "$(perl /tmp/relay.pl dashboard | grep -Ec '^(youtube|telegram|twitch) +idle ')" = 3
 for target in youtube telegram twitch; do
     test "$(grep -c " $target worker " /tmp/stream.events)" = "$cycle"
     test "$(grep -c " $target stopped " /tmp/stream.events)" = "$cycle"
 done
 test "$(grep -c ' relay ended ' /tmp/stream.events)" = "$cycle"
 done
+touch /tmp/stream.owner
+sleep 3 &
+echo "$! 1 3.5000 3.4000 1" >/tmp/youtube.progress
+perl /tmp/relay.pl dashboard | grep -E '^youtube +stalled +- 3.40 1$'
+rm /tmp/stream.owner
 export TWITCH_ENABLED=0
 perl /tmp/relay.pl check
 test "$(grep -c exec_push /tmp/relay.conf)" = 2
