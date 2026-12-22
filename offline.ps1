@@ -1,4 +1,4 @@
-param([ValidateSet('local/streaming-poc:s07','local/ensowa-stream:1.0.0','local/ensowa-stream:1.1.0','local/ensowa-stream:1.2.0')][string]$Image='local/streaming-poc:s07')
+param([ValidateSet('local/streaming-poc:s07','local/ensowa-stream:1.0.0','local/ensowa-stream:1.1.0','local/ensowa-stream:1.2.0','local/ensowa-stream:1.3.0')][string]$Image='local/streaming-poc:s07')
 # No host mounts, service ports, pulls or external connections.
 $ErrorActionPreference = 'Stop'
 Set-Location -LiteralPath $PSScriptRoot
