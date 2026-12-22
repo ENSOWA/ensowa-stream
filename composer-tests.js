@@ -18,10 +18,11 @@
   $('description').value = 'Keep edits';
   $('description').oninput();
   const frame = $('monitor');
-  // Simulate a later status message from the same frame. Its initial game hint
-  // has already exercised real file loading and postMessage in Chrome.
-  detect({source:frame.contentWindow,data:{preset:'poe2',stamp:Date.now(),height:220}});
-  detect({source:frame.contentWindow,data:{preset:'private.exe',stamp:Date.now()}});
+  refreshStatus();
+  check(frame !== $('monitor') && $('description').value === 'Keep edits','refresh draft');
+  const currentFrame = $('monitor');
+  detect({source:currentFrame.contentWindow,data:{preset:'poe2',stamp:Date.now(),height:220}});
+  detect({source:currentFrame.contentWindow,data:{preset:'private.exe',stamp:Date.now()}});
   check(!detected && $('description').value === 'Keep edits', 'safe refresh');
   let copied = '';
   Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{copied=text;}}});

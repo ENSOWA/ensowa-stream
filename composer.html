@@ -150,5 +150,14 @@ function detect(event) {
 $('hint').onclick = () => { $('game').value = detected; $('hint').hidden = true; update(); };
 window.addEventListener('message', detect);
 setInterval(() => { if (Math.abs(Date.now()-lastStamp)>=10000) $('hint').hidden=true; }, 2000);
+// CEF can block self-navigation from a sandboxed local file. The parent
+// owns the refresh. Replacing just the frame leaves all draft fields intact.
+function refreshStatus() {
+  const old = $('monitor');
+  const frame = old.cloneNode(false);
+  frame.src = 'ensowa-status.html?t=' + Date.now();
+  old.replaceWith(frame);
+}
+setInterval(refreshStatus, 2500);
 select(current);
 </script></html>

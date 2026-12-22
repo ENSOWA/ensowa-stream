@@ -76,7 +76,7 @@ check();
 if (parent !== window) parent.postMessage({preset:'$game', stamp:$stamp,
   height:document.body.scrollHeight+30}, '*');
 setInterval(check,500);
-setTimeout(()=>location.reload(),2500);
+if (parent === window) setTimeout(()=>location.reload(),2500);
 </script></html>
 "@
 }
