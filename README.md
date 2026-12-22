@@ -10,7 +10,7 @@
 
 These are observations on one PC. **Allow enough upload for each copy.** At 6 Mbps video and 160 kbps audio, three outputs need 18.48 Mbps plus overhead and spare capacity.
 
-**Maintenance mode · v1.2.0** — Security fixes, compatibility and regressions take priority. [Monitor inside OBS](#dashboard) · [Update titles](titles.md)
+**Maintenance mode · v1.3.0** — Security fixes, compatibility and regressions take priority. [Monitor inside OBS](#dashboard) · [Stream Composer](#stream-composer)
 
 ## Setup
 
@@ -35,8 +35,8 @@ Use Docker Desktop with Linux containers, Compose v2 and PowerShell 5.1 or later
 1. Build and test the image. The build downloads Debian packages. The test uses synthetic audio and video without host mounts or external connections.
 
 ```powershell
-docker --host npipe:////./pipe/dockerDesktopLinuxEngine build -t local/ensowa-stream:1.2.0 .
-.\offline.ps1 -Image local/ensowa-stream:1.2.0
+docker --host npipe:////./pipe/dockerDesktopLinuxEngine build -t local/ensowa-stream:1.3.0 .
+.\offline.ps1 -Image local/ensowa-stream:1.3.0
 ```
 
 2. Create missing local files. The copy operations refuse to overwrite existing files.
@@ -47,7 +47,7 @@ New-Item -ItemType Directory -Force .local\private, .local\trust | Out-Null
 [IO.File]::Copy("$PWD\compose.yaml", "$PWD\compose.local.yaml", $false)
 ```
 
-3. Set `image: local/ensowa-stream:1.2.0` in `compose.local.yaml`. The template retains the original S07 image for existing installations.
+3. Set `image: local/ensowa-stream:1.3.0` in `compose.local.yaml`. The template retains the original S07 image for existing installations.
 4. Save the [Mozilla CA bundle](https://curl.se/docs/caextract.html) as `.local/trust/cacert.pem`. Compare its SHA-256 with the independently published digest. After verification, set `CA_SHA256` in the local YAML to the approved lowercase digest. Never disable TLS checks.
 
 ```powershell
@@ -60,7 +60,7 @@ New-Item -ItemType Directory -Force .local\private, .local\trust | Out-Null
 </details>
 
 <details>
-<summary><strong>Upgrade from v1.0 or v1.1 or roll back</strong></summary>
+<summary><strong>Upgrade from v1.x or roll back</strong></summary>
 
 Stop OBS output, end provider events and read the logs. Run **Stop.cmd** before changing versions. Keep your local files and tested image. Never run `git clean -x` here.
 
@@ -119,7 +119,7 @@ Git ignores `.local/` and `compose.local.yaml`. Never force-add them, export sec
 2. In OBS, open **Docks → Custom Browser Docks**. Name it **ENSOWA Stream**.
 3. Enter the file URL for your checkout, for example `file:///D:/DOJO/ensowa-stream/ensowa-dock.html`. Select **Apply** and position the panel. Use a dock, not a scene source.
 
-The dock uses OBS's built-in browser. It opens no ports and has no controls. **STALE** hides old readings after ten seconds without updates. If your OBS build blocks local pages, use the console. Keep browser security settings enabled.
+The dock uses OBS's built-in browser. It opens no ports. Restart Dashboard.cmd and refresh the dock once after upgrading. **STALE** hides old readings after ten seconds without updates. If your OBS build blocks local pages, use the console. Keep browser security settings enabled.
 
 ```text
 ENSOWA / LIVE  00:03:12
@@ -141,6 +141,29 @@ Synthetic example. **Sending** means FFmpeg output bytes increased. Mbps estimat
 | 🔵 idle / stopping | Normal before or after OBS streaming. |
 | 🟡 waiting / starting | A publisher is present. Check logs if the worker does not start. |
 | 🟠 stalled | No output progress for more than five seconds. Check the provider and available upload. |
+
+## Stream Composer
+
+**Choose a template → enter a topic → review → copy and paste.** No account access, OAuth, or external service is needed.
+
+1. Open the [OBS dock](#dashboard). Choose **Gaming**, **Coding**, **Chatting** or **Default**.
+2. Enter a game or category and a topic. Example output — **ENSOWA Stream - Path of Exile 2 | Testing Ignite Flicker**.
+3. Expand **Edit template** to change the description pattern. **Save locally** keeps this template in this browser if storage is available. **Restore original** loads the Markdown file bundled at startup.
+4. Edit the title or description directly. Manual edits stay in place when switching templates. **Regenerate both** replaces them. The counters show title length and description size in UTF-8 bytes.
+5. Select **Copy title**, **Copy description** or **Copy both**. If copying is blocked, press **Ctrl+C** on the selected text. Paste in the platform dashboard and check the audience before publishing.
+
+The status panel refreshes separately. Unsaved drafts last until you reload or close the dock. Keep passwords and stream keys out of all fields.
+
+<details>
+<summary>Optional game detection and template customization</summary>
+
+- Between broadcasts, open **OBS → Tools → Scripts → +**. Load [obs/metadata.lua](obs/metadata.lua). Select the source name, initially `GAME`. Use Game Capture with **Capture specific window**.
+- The script checks the configured executable of a visible source. It exports only a preset ID to the ignored `obs/detected.txt`. Unknown apps export nothing. This identifies the selected capture target, not the currently running process. The default maps `PathOfExile.exe` to `poe2`. The dock suggests a new game when a draft already exists.
+- To customize, copy [profile.example.json](profile.example.json) to `.local/profile.json`. Use public values only. Add a lowercase executable mapping in the Lua preset table and a matching ID under `games` in the profile. Put public channel URLs under `links`.
+- Edit [templates](templates) or add a lowercase Markdown filename such as `challenge.md`. Use `{{brand}}`, `{{game}}`, `{{topic}}`, `{{links}}` and `{{hashtags}}`. The result is plain text. Restart Dashboard.cmd and refresh the dock. For saved overrides, restore the original to see disk changes.
+- To disable detection, remove the script from OBS. Manual composition works without Lua. The [legacy CLI](titles.md) remains optional and separate.
+
+</details>
 
 ## Commands
 
@@ -204,6 +227,8 @@ For interactive events, review [YouTube Ultra Low latency](https://support.googl
 </details>
 
 ## Engineering Highlights
+
+**v1.3** — The local composer stays open while a separate status frame refreshes. Preset IDs cross the boundary. Window titles and platform credentials stay out of the composer. Browser tests cover manual edits, templates and clipboard fallback. Lua tests use synthetic OBS settings.
 
 **v1.2 lesson** — During a live v1.1 check, all three outputs stopped after 183 seconds. OBS reconnected eight seconds later. A snapshot missed the idle interval. We added a last-session summary for the idle period and kept the event log for earlier transitions. Offline tests now exercise two broadcasts separated by two seconds, check for zero remaining workers and simulate stalled telemetry. Title tests use mock APIs.
 
