@@ -74,7 +74,8 @@ function check(){
 }
 check();
 if (parent !== window) parent.postMessage({preset:'$game', stamp:$stamp,
-  height:document.body.scrollHeight+30}, '*');
+  clock:'$($Snapshot.Time)', label:'$($Snapshot.Label)', duration:'$($Snapshot.Duration)',
+  rows:Array.from(document.querySelectorAll('tbody tr'),tr=>Array.from(tr.cells,td=>td.textContent))}, '*');
 setInterval(check,500);
 if (parent === window) setTimeout(()=>location.reload(),2500);
 </script></html>
