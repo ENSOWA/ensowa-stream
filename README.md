@@ -1,15 +1,93 @@
 # ENSOWA Stream
 
-One OBS encode, one local input, independent RTMPS outputs. Start the relay once. OBS controls when forwarding begins and ends. You control event visibility and publication in each provider dashboard.
+**Send one OBS stream to YouTube, Telegram and Twitch from your own PC.** Start and stop in OBS. Keep the routing rules, keys and diagnostics on your machine.
 
-```text
-OBS  H.264 + AAC  ->  127.0.0.1:19350/live  ->  nginx-rtmp + publisher guard
-                                                |-- FFmpeg -> YouTube
-                                                |-- FFmpeg -> Telegram
-                                                |-- FFmpeg -> Twitch (optional)
+🟢 **Live playback verified on three platforms** · 🔵 **One Docker service** · 🟣 **No OBS multistream plugin** · [MIT](LICENSE)
+
+## 🟢 Why use a local relay?
+
+A plugin can be simpler to install. This setup is useful when you want to update OBS independently, recover one failed output at a time and troubleshoot outside the game.
+
+| When you need to… | What the relay does |
+| --- | --- |
+| Keep the game responsive | OBS encodes H.264 and AAC once. FFmpeg copies the encoded packets for each output. The relay runs no additional video encoders. |
+| Update OBS | The integration uses a standard local RTMP connection. There is no multistream plugin to rebuild or match to the new OBS version. |
+| Recover a failed destination | NGINX retries an exited worker after **5 seconds** while the publisher is active. A stalled connection can take longer to fail. |
+| Keep control of delivery | Your PC sends each RTMPS output directly. No hosted relay, subscription or additional server is required. |
+
+### What we measured
+
+| Metric | Result | Scope |
+| --- | ---: | --- |
+| Live broadcast | **19 min 03 s** | Operator confirmed synchronized audio and video on all three platforms |
+| Container CPU | **10.71%** | One Docker sample during the broadcast |
+| Container memory | **101.9 MiB** | Same sample, excludes OBS and Docker Desktop overhead |
+| Network traffic | **273 MB in → 796 MB out** | Cumulative container counters at sampling time, about 2.92× outbound |
+| Shutdown after the fix | **0 FFmpeg processes left** | Two consecutive offline broadcasts with three local outputs each |
+
+> [!IMPORTANT]
+> **Plan for upload capacity.** Multiply the combined audio and video bitrate by the number of destinations. At 6 Mbps video and 160 kbps audio, three outputs need **18.48 Mbps** plus protocol overhead and spare capacity. All destinations receive the same quality settings.
+
+These are observations from one machine. We did not benchmark a plugin, game FPS or end-to-end delay. The live test preceded the shutdown fix. See [engineering notes](#engineering-notes) for the regression test.
+
+## 🔵 Configure OBS and add destinations
+
+**Already installed?** [Change a destination](#change-a-destination) · [Start streaming](#daily-operation) · [Troubleshoot](#troubleshooting)
+
+### First setup on Windows
+
+Use Docker Desktop with Linux containers, Compose v2 and PowerShell 5.1 or later. Run commands from the project folder. The scripts use the local Docker Desktop Linux pipe.
+
+1. Open PowerShell in the checkout. On a new PC, [build the image](#build-or-reuse) first. If you already have the tested S07 image, run `.\offline.ps1`.
+2. Create the files below once. **Skip any file that already exists.** The commands refuse to overwrite files.
+
+```powershell
+Set-Location D:\DOJO\ensowa-stream
+New-Item -ItemType Directory -Force .local\private, .local\trust | Out-Null
+[IO.File]::Copy("$PWD\.env.example", "$PWD\.local\private\.env", $false)
+[IO.File]::Copy("$PWD\compose.yaml", "$PWD\compose.local.yaml", $false)
 ```
 
-The guard admits one publisher named `master`. Each enabled output copies the same video and audio without transcoding. Nginx retries an exited worker independently after five seconds while publishing continues. A stalled connection can take longer to fail. The container runs as 33:33 with a read-only root, dropped capabilities and no automatic restart. Local clients can use the public stream name. Use a trusted workstation and an exclusive Docker project network.
+3. In a private editor, enter keys only in `.local/private/.env`. Keep [the template](.env.example) empty. Save as UTF-8 without BOM. Close the editor before screen capture.
+4. Edit only `compose.local.yaml` for routing. Use the image tag you tested. Replace the entire Telegram URL value with the assigned **keyless** server or disable Telegram. Keep the quotes and trailing slash.
+5. Save the verified CA bundle as `.local/trust/cacert.pem`. [Check its digest](#verify-trust). Run `.\stream.ps1 check` before starting the service.
+
+| Destination | Template | Private field | Server or setup action |
+| --- | --- | --- | --- |
+| 🔴 YouTube | On | `YOUTUBE_KEY` | Use the YouTube Studio key. Default server is `rtmps://a.rtmps.youtube.com/live2/`. |
+| 🔵 Telegram | On | `TELEGRAM_KEY` | Use the current event key. Set `TELEGRAM_URL` to the assigned `rtmps://<label>.rtmp.t.me/s/` address. |
+| 🟣 Twitch | Off | `TWITCH_KEY` | In Creator Dashboard open **Settings → Stream**. Copy the primary key. The server is already configured. |
+
+> [!WARNING]
+> Never put a platform key in a URL, YAML file, command or screenshot. Twitch can go live immediately. Check each audience before you start.
+
+### Change a destination
+
+Stop streaming in OBS and close the provider events. Stop the relay before editing files. For example, to add Twitch after initial setup, enter its key in the private file while the service is stopped.
+
+```powershell
+.\stream.ps1 stop
+# Save the private key in your editor before continuing.
+.\stream.ps1 enable twitch
+.\stream.ps1 check
+# Continue only after the check passes.
+.\stream.ps1 start
+```
+
+Use `disable twitch` to turn it off. The same commands accept `youtube` and `telegram`. Keep at least one output enabled. The CLI changes only the local YAML flag. **A fourth platform requires code changes** described in [engineering notes](#engineering-notes).
+
+### Connect OBS once
+
+In **Settings → Stream**, choose **Custom**. Use a separate OBS profile if you want to keep your previous service.
+
+| Setting | Value |
+| --- | --- |
+| Server | `rtmp://127.0.0.1:19350/live` |
+| Stream key | `master` (local stream name) |
+| Authentication | Off |
+| Video and audio | H.264 and AAC |
+
+To add a **source** such as a game, camera or microphone, add it to the OBS scene. Every enabled destination receives that scene. The relay accepts one publisher at a time.
 
 ## Daily operation
 
@@ -18,23 +96,6 @@ The guard admits one publisher named `master`. Each enabled output copies the sa
 3. Click **Start Streaming** in OBS. Check viewer playback and audio sync on each platform.
 4. Click **Stop Streaming** in OBS. End the provider events. Run `.\stream.ps1 logs`. Look for **relay ended** and **stopped** for each enabled destination. The relay stays ready for another broadcast.
 5. Use **Stop.cmd** only to shut down the service. If workers remain, stop the service before another broadcast.
-
-## Quick start on Windows
-
-Use Docker Desktop in Linux container mode with Compose v2, PowerShell 5.1 or later and permission to run the reviewed scripts. The CLI targets the local Docker Desktop Linux pipe. Use a trusted local `local/streaming-poc:s07` image or follow the build section. Run PowerShell from the project folder. On a new PC, follow **Build or reuse** first.
-
-```powershell
-Set-Location D:\DOJO\ensowa-stream
-.\offline.ps1
-```
-
-Run the offline suite **before customization** with S07 present. It checks titles, Compose defaults, public Perl syntax, synthetic input, generated routing and duplicate rejection. The fixture uses a dummy PEM and no host mounts, network or published ports. It also starts a synthetic publisher and three FFmpeg readers with local discard outputs. It runs two broadcasts on the same relay and checks the lease, each worker stop event and the process count after each stop. It cannot validate a real certificate or provider.
-
-1. Copy compose.yaml to compose.local.yaml once. Never overwrite existing settings. The CLI selects the local file automatically. Prepare the two ignored files and edit the local YAML only. The Telegram placeholder deliberately blocks startup.
-2. Run `.\stream.ps1 check`. Confirm the provider events and privacy settings. Complete any S08 cutover before starting.
-3. Double-click **Start.cmd** or run `.\stream.ps1 start`, then `.\stream.ps1 status`.
-4. In a separate OBS profile select **Custom**, server `rtmp://127.0.0.1:19350/live`, stream key `master`, authentication off. Use H.264 video and AAC audio. Keep provider keys out of OBS.
-5. Start OBS streaming with a synthetic scene and tone. Check audio and video in each intended preview. Stop OBS immediately if visibility or routing is wrong. End provider events separately.
 
 ## Local inputs and migration
 
@@ -47,7 +108,7 @@ Keep inputs out of Git, synced folders, editor history and backups. Restrict acc
 | `./.local/private/.env` | Human-managed key file mounted read-only at `/run/keys` |
 | `./.local/trust/cacert.pem` | Reviewed public Mozilla CA bundle mounted read-only |
 
-Use a private editor to create the external file from [the empty example](.env.example). Never overwrite an existing file. For S08 migration, manually transfer only the value following `rtmp_playpath=` from each matching preset into the corresponding field below. Keep the original S08 files intact.
+Use a private editor to fill the private file from [the empty example](.env.example). Never overwrite an existing file. For S08 migration, manually transfer only the value following `rtmp_playpath=` from each matching preset into the corresponding field below. Keep the original S08 files intact.
 
 ```text
 YOUTUBE_KEY=
@@ -59,28 +120,13 @@ Use one assignment per line. Enabled fields require a nonempty value. Leave disa
 
 This file is data. Never source it, paste keys into commands or pass it to Compose as an env file. The worker creates an unlinked tmpfs preset and passes its descriptor path to FFmpeg. Only public flags, URLs and the CA pin belong in Compose. Keep account-specific edits local. Review diffs before staging.
 
-### First setup
-
-1. In the project folder, create the folders .local/private and .local/trust. Copy .env.example to .local/private/.env only if the destination does not exist. Keep the example empty.
-2. Enter the YouTube Studio stream key, Telegram event key and Twitch Creator Dashboard primary stream key in the matching fields of the private file. Leave unused fields empty. Save as UTF-8 without BOM. Close the editor before screen capture.
-3. Copy compose.yaml to compose.local.yaml once. Keep an existing local file. In the local copy replace the entire TELEGRAM_URL value with the keyless server from Telegram. Keep the quotes and trailing slash.
-4. Verify the CA bundle below. To add Twitch, run .\stream.ps1 enable twitch while the release is stopped. Check the audience before starting OBS. Twitch can publish immediately.
-
 ### Local settings in compose.local.yaml
 
 The template supports YOUTUBE_URL, TELEGRAM_URL, TWITCH_URL and matching *_ENABLED environment variables (0 or 1). Compose uses the default after :- when the variable is unset or empty. An explicit local value replaces that placeholder. The CLI writes a literal flag only in the ignored local copy. Keep stream keys in the mounted file. Never export them or use Compose interpolation for secrets. The loopback binding and trusted certificate digest stay fixed.
 
 Before a push, run git status --short and git diff --cached --name-only. Verify that git check-ignore .env .local/private/.env compose.local.yaml lists all three paths. Never force-add local files. If a key is published, stop streaming and revoke or rotate it at the provider immediately.
 
-| Destination | Default | Keyless server |
-| --- | --- | --- |
-| YouTube | On | `rtmps://a.rtmps.youtube.com/live2/` (also accepts the b host) |
-| Telegram | On | Replace `rtmps://replace.invalid/s/` with the assigned server matching `rtmps://<label>.rtmp.t.me/s/` or disable it |
-| Twitch | Off | `rtmps://ingest.global-contribute.live-video.net/app/` |
-
-Use the official S08 keyless server where applicable. Keep the trailing slash. Only optional port 443 is supported. Never append a key, query or fragment. At least one destination must be enabled. If a provider gives a different shape, stop and review compatibility.
-
-### Verify trust
+## Verify trust
 
 Obtain the unchanged [curl Mozilla bundle](https://curl.se/docs/caextract.html) and independently verify its published SHA-256 on a trusted device. Check the local public file from the checkout.
 
@@ -92,13 +138,13 @@ Require an exact match with the independently approved digest and `CA_SHA256` in
 
 ## Build or reuse
 
-The default image is S07. The read-only release scripts and nginx configuration replace its entrypoint behavior for this project. Start never pulls or builds. To build separately on an approved connected machine, use a fresh tag and keep S07 intact.
+The default image is `local/streaming-poc:s07`. The read-only release scripts and nginx configuration replace its entrypoint behavior for this project. Start never pulls or builds. To build separately on an approved connected machine, use a fresh tag and keep S07 intact.
 
 ```powershell
 docker --host npipe:////./pipe/dockerDesktopLinuxEngine build --no-cache -t local/ensowa-stream:1.0.0 .
 ```
 
-Set `image: local/ensowa-stream:1.0.0` in compose.local.yaml and run check. The build uses Debian repositories and needs network access. Review package versions before release. For a fresh build run `.\offline.ps1 -Image local/ensowa-stream:1.0.0`. Builds use the Debian packages available at build time. Retain the tested image for rollback.
+After copying the local YAML, set `image: local/ensowa-stream:1.0.0` in it. Run the configuration check after you prepare the keys and CA bundle. The build uses Debian repositories and needs network access. Review package versions before release. For a fresh build run `.\offline.ps1 -Image local/ensowa-stream:1.0.0`. Builds use the Debian packages available at build time. Retain the tested image for rollback.
 
 ## Operate
 
@@ -154,4 +200,45 @@ Future integration references supplied for review include [YouTube liveBroadcast
 
 For interactive events, review [YouTube Ultra Low latency](https://support.google.com/youtube/answer/7444635) and [Twitch low latency](https://help.twitch.tv/s/article/low-latency-video) in the respective dashboards. Telegram has no guaranteed delay here. Compare a running timecode and synchronized flash and beep in OBS with each viewer on a second device. Record the offset several times under the same network conditions. Lower buffering can increase stalls.
 
-Budget roughly **3× the combined video and audio bitrate** for three active outputs, plus protocol overhead and spare capacity. At 6 Mbps video and 160 kbps audio, allow more than 18.48 Mbps sustained upload. All destinations receive the same encoded settings.
+## Engineering notes
+
+### 🧩 How one stream becomes three
+
+```mermaid
+flowchart LR
+    OBS["OBS · one encode"] -->|Local RTMP| N["NGINX RTMP"]
+    N --> Y["FFmpeg · copy"] -->|RTMPS| YT["YouTube"]
+    N --> T["FFmpeg · copy"] -->|RTMPS| TG["Telegram"]
+    N --> W["FFmpeg · copy"] -->|RTMPS| TW["Twitch"]
+    style OBS fill:#334155,color:#fff
+    style N fill:#047857,color:#fff
+    style YT fill:#b91c1c,color:#fff
+    style TG fill:#0369a1,color:#fff
+    style TW fill:#6d28d9,color:#fff
+```
+
+| Pattern | Implementation | Why it matters |
+| --- | --- | --- |
+| Fan-out | [NGINX](nginx.conf) routes one input to independent [workers](relay.pl). | A worker can restart without restarting OBS. The host and uplink remain shared points of failure. |
+| Admission control | [The guard](gate.pl) uses an exclusive lease for the publisher named `master`. | A second sender cannot replace the active stream. The name is public. Use a trusted PC. |
+| Least privilege | [Compose](compose.yaml) binds the host port to loopback, drops capabilities and mounts inputs read-only. | Secrets stay outside the image. Docker administrators can still access mounted files. |
+| Data minimization | FFmpeg receives a descriptor for an unlinked preset. The [CLI](stream.ps1) displays only approved event fields. | Stream keys stay out of FFmpeg arguments and routine logs. |
+| Regression testing | [The offline suite](offline.ps1) runs synthetic video and audio inside a network-isolated container. | A developer can check routing and shutdown without credentials or a public broadcast. |
+
+### 🧪 What the live test taught us
+
+We started with a local proof of concept, tested individual output failures and then checked real playback with a human operator. During the first three-platform run, OBS disconnected and the outbound connections closed, but three FFmpeg readers remained alive. Connection counts alone missed the defect.
+
+We disabled idle RTMP readers and added a bounded wait for worker shutdown. The regression test starts and stops two broadcasts on the same relay. Each cycle checks for three worker starts, three stops, release of the publisher lease and zero remaining FFmpeg processes. Local discard outputs replace the provider connections. A live check of the fix is still pending.
+
+### Extend the relay
+
+For a new provider, start a feature branch. Add an empty key field to the template, a disabled routing flag and a keyless URL to Compose. Update the target list, key parser, exact TLS host and path rules, event filters and CLI validation. Extend the offline fixtures before testing provider playback. Never accept arbitrary destinations from a stream name.
+
+## 🟣 License and attribution
+
+[ENSOWA](https://github.com/ENSOWA) develops [ENSOWA Stream](https://github.com/ENSOWA/ensowa-stream). The original project code and documentation use the [MIT License](LICENSE). Keep the copyright and permission notices in copies or substantial portions of the software.
+
+For a README credit, use **Based on [ENSOWA Stream by ENSOWA](https://github.com/ENSOWA/ensowa-stream).**
+
+OBS, Docker, NGINX, the RTMP module, FFmpeg and other dependencies retain their own licenses.
