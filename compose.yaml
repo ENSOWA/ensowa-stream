@@ -25,6 +25,14 @@ services:
       YOUTUBE_URL: "${YOUTUBE_URL:-rtmps://a.rtmps.youtube.com/live2/}"
       TELEGRAM_URL: "${TELEGRAM_URL:-rtmps://replace.invalid/s/}"
       TWITCH_URL: "${TWITCH_URL:-rtmps://ingest.global-contribute.live-video.net/app/}"
+      CUSTOM1_ENABLED: "0"
+      CUSTOM1_URL: "rtmps://replace.invalid/live/"
+      CUSTOM2_ENABLED: "0"
+      CUSTOM2_URL: "rtmps://replace.invalid/live/"
+      CUSTOM3_ENABLED: "0"
+      CUSTOM3_URL: "rtmps://replace.invalid/live/"
+      CUSTOM4_ENABLED: "0"
+      CUSTOM4_URL: "rtmps://replace.invalid/live/"
       CA_SHA256: "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12"
     volumes:
       - type: bind

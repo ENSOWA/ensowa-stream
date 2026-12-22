@@ -1,6 +1,6 @@
 param(
     [Parameter(Position=0,Mandatory=$true)]
-    [ValidateSet('check','start','stop','status','logs','enable','disable','title')]
+    [ValidateSet('check','start','stop','status','logs','dashboard','enable','disable','title')]
     [string]$Action,
     [Parameter(Position=1)][string]$Value
 )
@@ -67,12 +67,26 @@ switch ($Action) {
     'status' {
         if (Get-ReleaseRelay) { Test-ReleaseRelay } else { 'Release relay stopped.' }
     }
+    'dashboard' {
+        if ($Value -and $Value -ne 'watch') { throw 'Use dashboard or dashboard watch.' }
+        Test-ReleaseRelay
+        do {
+            $rows = @(Invoke-LocalDocker @project exec -T relay /usr/bin/perl /relay.pl dashboard |
+                Where-Object { $_ -cmatch '^(youtube|telegram|twitch|custom[1-4]) +(waiting|idle|starting|sending|stalled|stopping) +(-|\d+\.\d{2})$' })
+            if (!$rows.Count) { throw 'No telemetry. Check the deployed relay version.' }
+            if ($Value) { Clear-Host }
+            "Local output  $(Get-Date -Format HH:mm:ss)  |  Confirm playback in each dashboard"
+            'Destination  State       Mbps'
+            $rows
+            if ($Value) { Start-Sleep -Seconds 2 }
+        } while ($Value)
+    }
     'logs' {
         Invoke-LocalDocker @project exec -T relay /usr/bin/perl /relay.pl logs |
-            Where-Object { $_ -cmatch '^[0-9TZ:-]{20} (relay|youtube|telegram|twitch) (starting|worker|accepted|denied|ended|stopped|failed|invalid) seconds=\d+$' }
+            Where-Object { $_ -cmatch '^[0-9TZ:-]{20} (relay|youtube|telegram|twitch|custom[1-4]) (starting|worker|accepted|denied|ended|stopped|failed|invalid) seconds=\d+$' }
     }
     default {
-        if ($Value -notmatch '^(youtube|telegram|twitch)$') { throw 'Choose youtube, telegram or twitch.' }
+        if ($Value -notmatch '^(youtube|telegram|twitch|custom[1-4])$') { throw 'Choose youtube, telegram, twitch or custom1 through custom4.' }
         if (Get-ReleaseRelay) { throw 'Stop the release relay before changing routing.' }
         if ($configFile -ne 'compose.local.yaml') { throw 'Copy compose.yaml to compose.local.yaml before editing routes.' }
         $path = Join-Path $PSScriptRoot $configFile
@@ -80,6 +94,9 @@ switch ($Action) {
         $flag = $Value.ToUpperInvariant() + '_ENABLED'
         if (Test-Path "Env:$flag") { throw 'Clear the routing environment override before using the CLI.' }
         $pattern = '(?m)^      ' + $flag + ': "(?:[01]|\$\{' + $flag + ':-[01]\})"(?=\r?$)'
+        if ($Value -match '^custom[1-4]$' -and !$file.Contains($flag)) {
+            throw 'Add the matching CUSTOMn_ENABLED and CUSTOMn_URL lines under environment in compose.local.yaml first.'
+        }
         if ([regex]::Matches($file,$pattern).Count -ne 1) { throw 'Unexpected routing configuration.' }
         $bit = [int]($Action -eq 'enable')
         $line = '      ' + $flag + ': "' + $bit + '"'
