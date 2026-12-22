@@ -83,6 +83,9 @@ switch ($Action) {
         if ($Value -and $Value -ne 'watch') { throw 'Use dashboard or dashboard watch.' }
         . "$PSScriptRoot/monitor.ps1"
         Test-ReleaseRelay
+        if ($Value) {
+            [IO.File]::WriteAllText("$PSScriptRoot/ensowa-dock.html",(New-ComposerPage),[Text.Encoding]::UTF8)
+        }
         do {
             $lines = @(Invoke-LocalDocker @project exec -T relay /usr/bin/perl /relay.pl dashboard)
             $snapshot = ConvertTo-RelaySnapshot $lines

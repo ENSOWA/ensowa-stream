@@ -1,0 +1,17 @@
+{
+  "brand": "ENSOWA Stream",
+  "template": "gaming",
+  "hashtags": [
+    "ENSOWA"
+  ],
+  "links": [],
+  "games": {
+    "poe2": {
+      "name": "Path of Exile 2",
+      "hashtags": [
+        "PathOfExile2",
+        "PoE2"
+      ]
+    }
+  }
+}

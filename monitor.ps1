@@ -34,6 +34,15 @@ function New-DockPage($Snapshot) {
     $body = foreach ($row in $Snapshot.Rows) {
         "<tr class='$($row.State)'><td>$($row.Name)</td><td>$($row.State)</td><td>$($row.Rate)</td><td>$($row.Average)</td><td>$($row.Retries)</td></tr>"
     }
+    $game = ''
+    $hintPath = Join-Path $PSScriptRoot 'obs/detected.txt'
+    try {
+        if ([IO.File]::Exists($hintPath) -and
+            ([DateTime]::UtcNow - [IO.File]::GetLastWriteTimeUtc($hintPath)).TotalSeconds -lt 10) {
+            $hint = [IO.File]::ReadAllText($hintPath)
+            if ($hint -cmatch '\A[a-z0-9_-]{1,32}\z') { $game = $hint }
+        }
+    } catch { $game = '' }
     $stamp = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     @"
 <!doctype html><html lang="en"><meta charset="utf-8">
@@ -64,14 +73,34 @@ function check(){
   document.querySelector('aside').hidden = !stale;
 }
 check();
+if (parent !== window) parent.postMessage({preset:'$game', stamp:$stamp,
+  height:document.body.scrollHeight+30}, '*');
 setInterval(check,500);
 setTimeout(()=>location.reload(),2500);
 </script></html>
 "@
 }
 
+function New-ComposerPage {
+    $templates = [ordered]@{}
+    foreach ($file in Get-ChildItem -LiteralPath "$PSScriptRoot/templates" -Filter '*.md' -File) {
+        if ($file.BaseName -cmatch '^[a-z][a-z0-9_-]{0,31}$') {
+            $templates[$file.BaseName] = [IO.File]::ReadAllText($file.FullName).Trim()
+        }
+    }
+    $profile = Join-Path $PSScriptRoot '.local/profile.json'
+    if (![IO.File]::Exists($profile)) { $profile = Join-Path $PSScriptRoot 'profile.example.json' }
+    try {
+        $settings = [IO.File]::ReadAllText($profile) | ConvertFrom-Json -ErrorAction Stop
+        $public = $settings | Select-Object brand,template,links,hashtags,games
+        $json = ConvertTo-Json -InputObject @{templates=$templates; profile=$public} -Depth 8 -Compress
+    } catch { throw 'Check the public composer profile JSON.' }
+    # Text data cannot close the inert JSON block or add HTML.
+    [IO.File]::ReadAllText("$PSScriptRoot/composer.html").Replace('COMPOSER_DATA', $json.Replace('<','\u003c'))
+}
+
 function Write-DockPage($Snapshot) {
-    $path = Join-Path $PSScriptRoot 'ensowa-dock.html'
+    $path = Join-Path $PSScriptRoot 'ensowa-status.html'
     $tmp = "$path.$PID.tmp"
     try {
         [IO.File]::WriteAllText($tmp,(New-DockPage $Snapshot),[Text.Encoding]::UTF8)

@@ -9,3 +9,6 @@ $blocked = $false
 try { ConvertTo-RelaySnapshot @('Session live 42','youtube sending <invalid>') } catch { $blocked = $true }
 if (!$blocked) { throw 'Malformed output accepted' }
 'Dashboard tests passed.'
+$composer = New-ComposerPage
+if ($composer.Contains('COMPOSER_DATA') -or !$composer.Contains('ensowa-status.html') -or
+    !$composer.Contains('Copy description')) { throw 'Composer bundle incomplete' }

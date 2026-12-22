@@ -30,3 +30,12 @@
 !titles.py
 !test_titles.py
 !titles.md
+!composer.html
+!composer-tests.js
+!profile.example.json
+!templates/
+!templates/*.md
+!obs/
+!obs/metadata.lua
+!obs/test-metadata.lua
+!test_composer.py
