@@ -15,24 +15,45 @@ A plugin can be simpler to install. This setup is useful when you want to update
 | Recover a failed destination | NGINX retries an exited worker after **5 seconds** while the publisher is active. A stalled connection can take longer to fail. |
 | Keep control of delivery | Your PC sends each RTMPS output directly. No hosted relay, subscription or additional server is required. |
 
-### What we measured
+### Live measurements
 
-| Metric | Result | Scope |
-| --- | ---: | --- |
-| Live broadcast | **19 min 03 s** | Operator confirmed synchronized audio and video on all three platforms |
-| Container CPU | **10.71%** | One Docker sample during the broadcast |
-| Container memory | **101.9 MiB** | Same sample, excludes OBS and Docker Desktop overhead |
-| Network traffic | **273 MB in → 796 MB out** | Cumulative container counters at sampling time, about 2.92× outbound |
-| Shutdown after the fix | **0 FFmpeg processes left** | Two consecutive offline broadcasts with three local outputs each |
+**One input at 7.42 Mbps → three outputs at 21.98 Mbps combined.** The relay used 2.96 times the incoming bandwidth on this PC.
+
+| Docker relay | Average | Observed range |
+| --- | ---: | ---: |
+| CPU | **10.68%** | 8.51–12.57% |
+| Memory | **131.1 MiB** | 130.7–131.5 MiB |
+
+We sampled Docker ten times over **22.54 seconds** during a live broadcast. Three FFmpeg workers and three established connections to port 443 were present at both endpoints. No worker failures appeared in the event log during this window.
 
 > [!IMPORTANT]
-> **Plan for upload capacity.** Multiply the combined audio and video bitrate by the number of destinations. At 6 Mbps video and 160 kbps audio, three outputs need **18.48 Mbps** plus protocol overhead and spare capacity. All destinations receive the same quality settings.
+> **Budget upload first.** Add the video and audio bitrates, then multiply by the number of destinations. At 6 Mbps video and 160 kbps audio, three outputs need **18.48 Mbps** before protocol overhead. Leave spare capacity. Every destination receives the same encoded settings.
 
-These are observations from one machine. We did not benchmark a plugin, game FPS or end-to-end delay. The live test preceded the shutdown fix. See [engineering notes](#engineering-notes) for the regression test.
+<details>
+<summary>Measurement method and limits</summary>
+
+- **Traffic** — The container’s eth0 counters increased by 20,892,985 bytes received and 61,929,122 bytes sent over 22.536 seconds. Multiply bytes by 8 and divide by seconds and 1,000,000 for Mbps. This includes network overhead.
+- **Reliability** — The interface error and drop counters did not increase. Check OBS Stats separately for dropped frames, encoding lag and rendering lag.
+- **Scope** — CPU and memory cover the relay container only. These samples cannot establish a speed advantage over a plugin, game FPS impact, or viewer delay.
+- **Playback** — In a separate 19 min 03 s broadcast, the operator confirmed synchronized audio and video on all three platforms. After a shutdown fix, two offline broadcasts each ended with zero remaining FFmpeg processes.
+
+</details>
 
 ## 🔵 Configure OBS and add destinations
 
-**Already installed?** [Change a destination](#change-a-destination) · [Start streaming](#daily-operation) · [Troubleshoot](#troubleshooting)
+### Find the right control
+
+| I want to… | Go here | What to change |
+| --- | --- | --- |
+| 🎮 Add a game, camera or microphone | [OBS sources](#connect-obs-once) | **Sources → +** in the scene. All outputs get the same mix. |
+| 📡 Add or remove a platform | [Destinations](#change-a-destination) | Use `enable` or `disable` and the platform name. |
+| 🔑 Enter or rotate a key | [Credentials](#credentials) | Edit only `.local/private/.env` while stopped. |
+| ⚙️ Change a server address | [Local routing](#local-routing) | Edit `compose.local.yaml`. Keep keys out of URLs. |
+| ▶️ Start the service or check readiness | [Command reference](#command-reference) | Run the launcher or use PowerShell. |
+| 📊 Check activity and errors | [Logs and metrics](#logs-and-metrics) | Read sanitized events and Docker counters. |
+| 📝 Set titles, audience or latency | [Stream information](#stream-information) | Format a title locally. Apply it in each platform dashboard. |
+
+**First installation?** Start below. **Already configured?** Go to [daily operation](#daily-operation).
 
 ### First setup on Windows
 
@@ -97,7 +118,7 @@ To add a **source** such as a game, camera or microphone, add it to the OBS scen
 4. Click **Stop Streaming** in OBS. End the provider events. Run `.\stream.ps1 logs`. Look for **relay ended** and **stopped** for each enabled destination. The relay stays ready for another broadcast.
 5. Use **Stop.cmd** only to shut down the service. If workers remain, stop the service before another broadcast.
 
-## Local inputs and migration
+## Credentials
 
 Keep one checkout in D:\DOJO\ensowa-stream. Use Git branches for versions and renames. Keep .local and compose.local.yaml out of Git. Do not run git clean -x or switch branches while the relay runs. Stop the relay before changing code.
 
@@ -120,7 +141,7 @@ Use one assignment per line. Enabled fields require a nonempty value. Leave disa
 
 This file is data. Never source it, paste keys into commands or pass it to Compose as an env file. The worker creates an unlinked tmpfs preset and passes its descriptor path to FFmpeg. Only public flags, URLs and the CA pin belong in Compose. Keep account-specific edits local. Review diffs before staging.
 
-### Local settings in compose.local.yaml
+### Local routing
 
 The template supports YOUTUBE_URL, TELEGRAM_URL, TWITCH_URL and matching *_ENABLED environment variables (0 or 1). Compose uses the default after :- when the variable is unset or empty. An explicit local value replaces that placeholder. The CLI writes a literal flag only in the ignored local copy. Keep stream keys in the mounted file. Never export them or use Compose interpolation for secrets. The loopback binding and trusted certificate digest stay fixed.
 
@@ -146,23 +167,37 @@ docker --host npipe:////./pipe/dockerDesktopLinuxEngine build --no-cache -t loca
 
 After copying the local YAML, set `image: local/ensowa-stream:1.0.0` in it. Run the configuration check after you prepare the keys and CA bundle. The build uses Debian repositories and needs network access. Review package versions before release. For a fresh build run `.\offline.ps1 -Image local/ensowa-stream:1.0.0`. Builds use the Debian packages available at build time. Retain the tested image for rollback.
 
-## Operate
+## Command reference
+
+Run one command at a time from the project folder. Start Docker Desktop first.
+
+| Command | Effect |
+| --- | --- |
+| `.\stream.ps1 check` | Validate local files and routing without publishing. This does not authenticate provider keys. |
+| `.\stream.ps1 start` | Check and start the service. Same as **Start.cmd**. |
+| `.\stream.ps1 status` | Check the local port and admission listener. Verify playback separately. |
+| `.\stream.ps1 logs` | Show up to 100 recent events. |
+| `.\stream.ps1 title 'Path of Exile'` | Print a prefixed title for manual use. |
+| `.\stream.ps1 stop` | Remove the service and project network. Same as **Stop.cmd**. Stop OBS first. |
+| `.\stream.ps1 enable twitch` | Enable a destination while the service is stopped. |
+| `.\stream.ps1 disable telegram` | Disable a destination while the service is stopped. |
+
+### Logs and metrics
+
+**While live**, these commands only read status. The Docker command shows a single sample and cumulative traffic totals.
 
 ```powershell
-.\stream.ps1 check
-.\stream.ps1 start
 .\stream.ps1 status
-.\stream.ps1 logs
-# Stop OBS output first
-.\stream.ps1 stop
-# Examples while stopped
-.\stream.ps1 enable twitch
-.\stream.ps1 disable twitch
-.\stream.ps1 disable telegram
-.\stream.ps1 enable telegram
+.\stream.ps1 logs | Select-Object -Last 12
+docker --host npipe:////./pipe/dockerDesktopLinuxEngine stats --no-stream ensowa-stream-relay-1
 ```
 
-Check mounts real inputs in a temporary container without publishing ports. Start checks first and verifies the Docker mapping and admission listener. Status checks readiness only. Stop removes the release project containers and project network. **Stop.cmd** does the same. For normal pauses, stop OBS only. For changes, stop the relay, edit, check and start again. Enable and disable rewrite the corresponding flag in the ignored local Compose file.
+| Event | Meaning | Next check |
+| --- | --- | --- |
+| 🟢 `accepted` → `worker` | OBS connected and local workers started. | Confirm audio and video at each destination. |
+| 🟠 `failed` → `worker` | A worker exited and restarted. | Check the affected provider and available upload. |
+| 🔴 `denied` or `invalid` | A publisher or configuration failed validation. | See [troubleshooting](#troubleshooting). |
+| 🔵 `ended` and `stopped` | The publisher disconnected and workers exited. | Check for one stop per enabled destination. |
 
 ### Cutover and rollback
 
@@ -186,7 +221,14 @@ The last 100 events live in container tmpfs and disappear on teardown. Read them
 | Worker failed or invalid | Check official endpoint, current event, key, public trust and common codec settings. Stop before correcting inputs. |
 | Accepted or worker but no playback | These events describe local activity. Check each dashboard, viewer playback, audio, bandwidth and privacy. |
 
-## Titles, events and delay
+## Stream information
+
+| Setting | Where to set it |
+| --- | --- |
+| Title | Format it below. Paste it into YouTube Studio, Twitch Stream Manager and the Telegram live event where available. |
+| Category, game and tags | Set them in each provider dashboard. OBS sends the same media to all destinations. |
+| Audience and event state | Check the provider event before starting OBS. End each event separately. |
+| Delay | Check OBS stream delay, then each provider’s latency settings. Measure with a second device. |
 
 ```powershell
 .\stream.ps1 title 'Playing Path of Exile new ignite flicker build!'
@@ -230,6 +272,15 @@ flowchart LR
 We started with a local proof of concept, tested individual output failures and then checked real playback with a human operator. During the first three-platform run, OBS disconnected and the outbound connections closed, but three FFmpeg readers remained alive. Connection counts alone missed the defect.
 
 We disabled idle RTMP readers and added a bounded wait for worker shutdown. The regression test starts and stops two broadcasts on the same relay. Each cycle checks for three worker starts, three stops, release of the publisher lease and zero remaining FFmpeg processes. Local discard outputs replace the provider connections. A live check of the fix is still pending.
+
+### Where the logic lives
+
+| Task | Files and entry points |
+| --- | --- |
+| Routing and key validation | [Compose defaults](compose.yaml), [empty key template](.env.example), [relay.pl](relay.pl) — `@targets`, `read_keys`, `%allowed` and generated `exec_push` lines |
+| CLI commands and title prefix | [stream.ps1](stream.ps1) — `ValidateSet`, the `title` handler and `switch ($Action)` |
+| Diagnostics | [relay.pl](relay.pl) — `event` and `logs`. [stream.ps1](stream.ps1) filters output a second time. |
+| Publisher admission and release | [nginx.conf](nginx.conf) — callbacks. [gate.pl](gate.pl) — publisher lease. |
 
 ### Extend the relay
 
