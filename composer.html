@@ -39,7 +39,7 @@ button:hover{background:#28374c}.copy{background:#75e2c4;color:#11232a;border:0}
 <tbody id="outputs"></tbody></table>
 <small>Local output only &middot; Check platform playback</small>
 </section>
-<iframe id="monitor" aria-hidden="true" tabindex="-1" title="Telemetry input" src="ensowa-status.html" sandbox="allow-scripts"></iframe>
+<iframe id="monitor" aria-hidden="true" tabindex="-1" title="Telemetry input" sandbox="allow-scripts"></iframe>
 <main>
 <header><h1>Stream Composer</h1><small>LOCAL ONLY</small></header>
 <label>Template<select id="preset"></select></label>
@@ -201,6 +201,7 @@ function refreshStatus() {
   frame.src = 'ensowa-status.html?t=' + Date.now();
   old.replaceWith(frame);
 }
+$('monitor').src = 'ensowa-status.html';
 setInterval(refreshStatus, 2500);
 select(current);
 </script></html>
