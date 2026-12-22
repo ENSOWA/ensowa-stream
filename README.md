@@ -10,6 +10,8 @@
 
 These are observations on one PC. **Allow enough upload for each copy.** At 6 Mbps video and 160 kbps audio, three outputs need 18.48 Mbps plus overhead and spare capacity.
 
+**Maintenance mode · v1.2.0** — Security fixes, compatibility and regressions take priority. [Monitor inside OBS](#dashboard) · [Update titles](titles.md)
+
 ## Setup
 
 **Already configured?** Start Docker Desktop, double-click **[Start.cmd](Start.cmd)** and use **Start Streaming** and **Stop Streaming** in OBS. End each provider event separately. The relay stays ready until you run **[Stop.cmd](Stop.cmd)**.
@@ -33,8 +35,8 @@ Use Docker Desktop with Linux containers, Compose v2 and PowerShell 5.1 or later
 1. Build and test the image. The build downloads Debian packages. The test uses synthetic audio and video without host mounts or external connections.
 
 ```powershell
-docker --host npipe:////./pipe/dockerDesktopLinuxEngine build -t local/ensowa-stream:1.1.0 .
-.\offline.ps1 -Image local/ensowa-stream:1.1.0
+docker --host npipe:////./pipe/dockerDesktopLinuxEngine build -t local/ensowa-stream:1.2.0 .
+.\offline.ps1 -Image local/ensowa-stream:1.2.0
 ```
 
 2. Create missing local files. The copy operations refuse to overwrite existing files.
@@ -45,7 +47,7 @@ New-Item -ItemType Directory -Force .local\private, .local\trust | Out-Null
 [IO.File]::Copy("$PWD\compose.yaml", "$PWD\compose.local.yaml", $false)
 ```
 
-3. Set `image: local/ensowa-stream:1.1.0` in `compose.local.yaml`. The template retains the original S07 image for existing installations.
+3. Set `image: local/ensowa-stream:1.2.0` in `compose.local.yaml`. The template retains the original S07 image for existing installations.
 4. Save the [Mozilla CA bundle](https://curl.se/docs/caextract.html) as `.local/trust/cacert.pem`. Compare its SHA-256 with the independently published digest. After verification, set `CA_SHA256` in the local YAML to the approved lowercase digest. Never disable TLS checks.
 
 ```powershell
@@ -58,7 +60,7 @@ New-Item -ItemType Directory -Force .local\private, .local\trust | Out-Null
 </details>
 
 <details>
-<summary><strong>Upgrade from v1.0 or roll back</strong></summary>
+<summary><strong>Upgrade from v1.0 or v1.1 or roll back</strong></summary>
 
 Stop OBS output, end provider events and read the logs. Run **Stop.cmd** before changing versions. Keep your local files and tested image. Never run `git clean -x` here.
 
@@ -111,14 +113,25 @@ Git ignores `.local/` and `compose.local.yaml`. Never force-add them, export sec
 
 ## Dashboard
 
-Run `.\stream.ps1 dashboard` for a snapshot or `.\stream.ps1 dashboard watch` for a refresh about every two seconds. **Ctrl+C** closes the monitor. The relay keeps running.
+### Monitor inside OBS
+
+1. Start the relay. Double-click **[Dashboard.cmd](Dashboard.cmd)** and leave it running. It generates a local page every two seconds.
+2. In OBS, open **Docks → Custom Browser Docks**. Name it **ENSOWA Stream**.
+3. Enter the file URL for your checkout, for example `file:///D:/DOJO/ensowa-stream/ensowa-dock.html`. Select **Apply** and position the panel. Use a dock, not a scene source.
+
+The dock uses OBS's built-in browser. It opens no ports and has no controls. **STALE** hides old readings after ten seconds without updates. If your OBS build blocks local pages, use the console. Keep browser security settings enabled.
 
 ```text
-Destination  State       Mbps
-youtube      sending    0.30
-telegram     sending    0.30
-twitch       sending    0.30
+ENSOWA / LIVE  00:03:12
+Destination  State         Mbps      Avg   Retries
+youtube      sending       6.31     6.20         0
+telegram     stalled          -     6.10         1
+twitch       sending       6.23     6.19         0
 ```
+
+**Avg** covers the current worker. **Retries** counts worker restarts since OBS connected. On disconnect, the dashboard retains the duration, averages and retry counts until the next broadcast or relay restart. Idle confirms local inactivity. Check the platform to confirm an event has ended.
+
+Run `.\stream.ps1 dashboard` for one snapshot or `.\stream.ps1 dashboard watch` to run the monitor. **Ctrl+C** closes the monitor and leaves the relay running.
 
 Synthetic example. **Sending** means FFmpeg output bytes increased. Mbps estimates local media output before network overhead. Check the provider dashboard to confirm delivery.
 
@@ -135,6 +148,7 @@ Run one command at a time from the project folder. Start Docker Desktop first.
 
 | Command | Effect |
 | --- | --- |
+| `.\stream.ps1 doctor` | Check Docker, Compose and the running relay. No stream starts. |
 | `.\stream.ps1 check` | Validate local files and routing without publishing. This does not authenticate provider keys. |
 | `.\stream.ps1 start` | Check and start the service. Same as **Start.cmd**. |
 | `.\stream.ps1 status` | Check the local port and admission listener. Verify playback separately. |
@@ -180,7 +194,7 @@ The last 100 events live in container tmpfs and disappear on teardown. Read them
 
 ## Stream information
 
-`.\stream.ps1 title 'Playing Path of Exile'` prints **ENSOWA Streaming - Playing Path of Exile**. Paste the result into each provider dashboard. Set categories, audiences and event timing there. The CLI does not publish metadata.
+`.\stream.ps1 title 'Playing Path of Exile'` prints **ENSOWA Streaming - Playing Path of Exile**. Paste the result into each provider dashboard. Set categories, audiences and event timing there. For optional API updates, see [One title for multiple platforms](titles.md). Preview first. Separate user authorization is required. The local relay works without API access.
 
 <details>
 <summary>Measure and reduce viewer delay</summary>
@@ -190,6 +204,8 @@ For interactive events, review [YouTube Ultra Low latency](https://support.googl
 </details>
 
 ## Engineering Highlights
+
+**v1.2 lesson** — During a live v1.1 check, all three outputs stopped after 183 seconds. OBS reconnected eight seconds later. A snapshot missed the idle interval. We added a last-session summary for the idle period and kept the event log for earlier transitions. Offline tests now exercise two broadcasts separated by two seconds, check for zero remaining workers and simulate stalled telemetry. Title tests use mock APIs.
 
 **ENSOWA_FDE_SKILL** guided the work from risk checks and a local prototype to a human playback test. **Codex** coordinated implementation and review. **Dot** ran isolated experiments with synthetic credentials and checked recovery. The operator verified synchronized playback on YouTube, Telegram and Twitch.
 
