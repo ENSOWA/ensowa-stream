@@ -22,3 +22,5 @@
 /.local/
 /compose.local.yaml
 !/LICENSE
+!.github/workflows/
+!.github/workflows/relay.yml

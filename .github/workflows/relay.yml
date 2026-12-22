@@ -1,0 +1,40 @@
+name: Relay checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Guard private files and the Docker context
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git log --format= --name-only HEAD | grep -Ei '(^|/)(\.local/|\.env($|\.)|compose\.local\.ya?ml$)|\.(ffpreset|pem|key|log|url)$' | grep -vxF '.env.example' >/dev/null; then
+            echo 'Private file path detected in Git history.'
+            exit 1
+          fi
+          if git grep -IqE 'BEGIN ([A-Z]+ )?PRIVATE KEY|live_[0-9]{4,}_|github_pat_[A-Za-z0-9_]{30,}|gh[pousr]_[A-Za-z0-9]{30,}'; then
+            echo 'Potential secret detected. Review locally and rotate exposed credentials.'
+            exit 1
+          fi
+          diff -q <(sed '/^$/d' .dockerignore) <(printf '%s\n' '**' '!Dockerfile' '!relay.pl' '!gate.pl' '!nginx.conf')
+          grep -Fq 'no-new-privileges:true' compose.yaml
+          grep -Fq 'cap_drop: [ALL]' compose.yaml
+          grep -Fq 'read_only: true' compose.yaml
+      - name: Build release image
+        run: docker build -t local/ensowa-stream:1.1.0 .
+      - name: Offline synthetic regression suite
+        shell: pwsh
+        run: ./offline.ps1 -Image local/ensowa-stream:1.1.0
