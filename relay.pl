@@ -3,12 +3,18 @@ use warnings;
 use Fcntl qw(:DEFAULT :flock);
 use POSIX qw(strftime);
 use IO::Handle;
+# The minimal image has perl-base. Linux provides a monotonic clock in seconds.
+sub uptime {
+    open my $in, '<', '/proc/uptime' or die;
+    return (split / /, scalar <$in>)[0];
+}
 
 umask 0077;
 delete $ENV{FFREPORT};
 my $mode = shift // 'check';
 my $dest = shift // 'relay';
-my @targets = qw(youtube telegram twitch);
+my @custom = map { "custom$_" } 1..4;
+my @targets = (qw(youtube telegram twitch), @custom);
 my $events = '/tmp/stream.events';
 
 # Only internal enums and numeric counters reach the bounded event file.
@@ -29,10 +35,42 @@ if ($mode eq 'logs') {
     open my $log, '<', $events or exit 0;
     flock($log, LOCK_SH) or exit 2;
     while (<$log>) {
-        print if /\A[0-9T:Z-]{20} (relay|youtube|telegram|twitch) (starting|accepted|denied|ended|worker|failed|stopped|invalid) seconds=\d+\n\z/;
+        print if /\A[0-9T:Z-]{20} (relay|youtube|telegram|twitch|custom[1-4]) (starting|accepted|denied|ended|worker|failed|stopped|invalid) seconds=\d+\n\z/;
     }
     exit 0;
 }
+# Read only local numeric progress, never the key file or process arguments.
+sub dashboard {
+    my ($now, $publishing) = (time, -e '/tmp/stream.owner');
+    print "Destination  State       Mbps\n";
+    for my $name (@targets) {
+        next unless ($ENV{uc($name).'_ENABLED'} // '') eq '1';
+        my ($state,$rate) = ($publishing ? 'waiting' : 'idle', '-');
+        if (open my $in, '<', "/tmp/$name.progress") {
+            my $row = <$in> // '';
+            if ($row =~ /\A(\d+) (\d+) (\d+(?:\.\d+)?)\n\z/) {
+                my ($pid,$stamp,$mbps) = ($1,$2,$3);
+                if ($pid > 1 && kill(0,$pid)) {
+                    if (!$publishing) { $state = 'stopping' }
+                    elsif ($now - $stamp > 5) { $state = 'stalled' }
+                    elsif ($mbps > 0) { ($state,$rate) = ('sending',sprintf('%.2f',$mbps)) }
+                    else { $state = 'starting' }
+                }
+            }
+        }
+        printf "%-12s %-10s %s\n", $name,$state,$rate;
+    }
+}
+if ($mode eq 'dashboard') { dashboard(); exit 0 }
+
+sub progress {
+    my ($stamp,$rate) = @_;
+    my $path = "/tmp/$dest.progress";
+    open my $out, '>', "$path.$$" or return;
+    printf $out "%d %d %.4f\n", $$,$stamp,$rate;
+    close $out and rename "$path.$$", $path;
+}
+
 open STDERR, '>', '/dev/null' or exit 2;
 open STDOUT, '>', '/dev/null' or exit 2;
 if ($mode eq 'gate') { do '/gate.pl'; exit 3 }
@@ -49,7 +87,7 @@ sub read_keys {
     $body =~ s/\n\z//;
     my %keys;
     for my $line (split /\n/, $body, -1) {
-        invalid() unless $line =~ /\A(YOUTUBE|TELEGRAM|TWITCH)_KEY=([\x21-\x7e]*)\z/;
+        invalid() unless $line =~ /\A(YOUTUBE|TELEGRAM|TWITCH|CUSTOM[1-4])_KEY=([\x21-\x7e]*)\z/;
         my ($id, $value) = (lc($1), $2);
         invalid() if exists $keys{$id};
         $value =~ s/\A(["'])(.*)\1\z/$2/;
@@ -58,7 +96,6 @@ sub read_keys {
     }
     return %keys;
 }
-
 sub trust {
     my $pin = $ENV{CA_SHA256} // '';
     invalid() unless $pin =~ /\A[a-f0-9]{64}\z/;
@@ -84,6 +121,12 @@ my %allowed = (
     telegram => qr{[a-z0-9-]+\.rtmp\.t\.me(?::443)?/s/},
     twitch => qr{ingest\.global-contribute\.live-video\.net(?::443)?/app/},
 );
+# Extra outputs require an explicit enable flag and a dedicated key.
+# Permit DNS hosts on the normal TLS port and a single application segment.
+for my $name (@custom) {
+    $ENV{uc($name).'_ENABLED'} //= '0';
+    $allowed{$name} = qr{(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?::443)?/[A-Za-z0-9_-]{1,64}/};
+}
 trust();
 my %keys = read_keys();
 my %url;
@@ -92,6 +135,7 @@ for my $name (@targets) {
     invalid() unless $flag =~ /\A[01]\z/;
     next unless $flag;
     my $server = $ENV{uc($name).'_URL'} // '';
+    invalid() if $server =~ /\.invalid(?::443)?\//;
     invalid() unless $server =~ m{\Artmps://$allowed{$name}\z} && length($keys{$name} // '');
     $url{$name} = $server;
 }
@@ -114,6 +158,10 @@ if ($mode eq 'worker') {
     undef %keys;
     my ($host) = $url{$dest} =~ m{^rtmps://([^:/]+)};
     my $started = time;
+    pipe(my $reader, my $writer) or invalid();
+    $reader->blocking(0);
+    my ($last,$bytes,$pending) = (uptime(),0,'');
+    progress(time,0);
     my ($child, $stopping);
     $SIG{TERM} = sub { $stopping=1; kill 'TERM', $child if $child };
     event($dest, 'worker', 0);
@@ -121,7 +169,10 @@ if ($mode eq 'worker') {
     invalid() unless defined $child;
     if (!$child) {
         $SIG{TERM} = 'DEFAULT';
-        exec '/usr/bin/ffmpeg', qw(-nostdin -hide_banner -loglevel quiet),
+        close $reader;
+        open STDOUT, '>&', $writer or exit 126;
+        close $writer;
+        exec '/usr/bin/ffmpeg', qw(-progress pipe:1 -nostats -nostdin -hide_banner -loglevel quiet),
             '-i', 'rtmp://127.0.0.1:1935/live/master',
             qw(-map 0:v:0 -map 0:a:0 -c copy -f flv),
             '-protocol_whitelist', 'rtmps,tls,tcp', '-tls_verify', '1',
@@ -129,6 +180,7 @@ if ($mode eq 'worker') {
             '-fpre', '/proc/self/fd/'.fileno($fh), $url{$dest};
         exit 127;
     }
+    close $writer;
     close $fh;
     kill 'TERM', $child if $stopping;
     # Poll so deferred Perl signals can interrupt a blocked RTMP reader.
@@ -138,6 +190,25 @@ if ($mode eq 'worker') {
         last if $result == $child;
         if ($result < 0) { next if $!{EINTR}; invalid() }
         if ($stopping && ++$ticks == 20) { kill 'KILL', $child }
+        if (!$stopping) {
+            # Drain the nonblocking FFmpeg progress pipe. Keep only total_size.
+            my $chunk;
+            while (sysread($reader, $chunk, 4096)) {
+                $pending .= $chunk;
+                while ($pending =~ s/\A([^\n]*)\n//) {
+                    my $line = $1;
+                    next unless $line =~ /\Atotal_size=(\d+)\z/;
+                    my $size = $1;
+                    next if $size <= $bytes;
+                    my $now = uptime();
+                    my $elapsed = $now - $last;
+                    next if $elapsed < 0.8;
+                    progress(time, ($size - $bytes) * 8 / $elapsed / 1_000_000);
+                    ($last,$bytes) = ($now,$size);
+                }
+                $pending = '' if length($pending) > 8192;
+            }
+        }
         select undef, undef, undef, 0.1;
     }
     my $failed = !$stopping && $? != 0;
