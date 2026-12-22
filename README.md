@@ -244,6 +244,22 @@ For interactive events, review [YouTube Ultra Low latency](https://support.googl
 
 ## Engineering notes
 
+### ⏱️ From requirements to v1.0.0
+
+**29 h 08 min 59 s elapsed** from the first requirements discussion to publication. This includes breaks and waiting time. It measures calendar time, not hours of active development.
+
+| Milestone | UTC | Evidence |
+| --- | --- | --- |
+| Project start and requirements refinement | 2026-12-20 18:22:36 | Initial planning session |
+| Local proof of concept | 2026-12-20 21:26:28 | Original Compose and Dockerfile creation times |
+| Release repository initialized | 2026-12-21 18:58:54 | [First commit](https://github.com/ENSOWA/ensowa-stream/commit/d87f507) |
+| Live acceptance test | 2026-12-21 22:56:48 – 23:15:51 | Three destinations, operator-confirmed audio and video |
+| Shutdown refinement | 2026-12-21 23:19:28 | [Worker lifecycle fix](https://github.com/ENSOWA/ensowa-stream/commit/5f7099a) |
+| Release published | 2026-12-21 23:31:35 | [GitHub release v1.0.0](https://github.com/ENSOWA/ensowa-stream/releases/tag/v1.0.0) |
+
+The first Git commit came after the prototype. Counting from that commit alone would omit most of the project timeline.
+
+
 ### 🧩 How one stream becomes three
 
 ```mermaid
